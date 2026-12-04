@@ -1408,6 +1408,90 @@ select:focus {
   gap: 6px;
 }
 
+/* Ticket Receipt Modal */
+.ticket-receipt-card {
+  max-width: 420px;
+  background: #FFFDF9;
+  border: 1px solid var(--border);
+}
+
+.ticket-receipt-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ticket-brand {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cacao);
+}
+
+.ticket-receipt-header h2 {
+  margin: 2px 0 0;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  color: var(--malva);
+  font-size: 1.4rem;
+}
+
+.ticket-receipt-body {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+  background: #FAF6EE;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.ticket-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.ticket-divider {
+  border: none;
+  border-top: 2px dashed var(--border);
+  margin: 10px 0;
+}
+
+.ticket-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ticket-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ticket-item-name {
+  flex: 1;
+}
+
+.ticket-item-sub {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.ticket-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--malva);
+}
+
 @media (max-width: 700px) {
   .desktop-only-table {
     display: none;

@@ -919,12 +919,62 @@ function getTicketsGrouped(period = 'todos') {
     const tienda = m.tienda || 'Sin tienda';
     const key = `${ticket}__${tienda}__${m.fecha}`;
     if (!map[key]) {
-      map[key] = { ticket, tienda, fecha: m.fecha, articulos: 0, total: 0 };
+      map[key] = { key, ticket, tienda, fecha: m.fecha, articulos: 0, total: 0, items: [] };
     }
     map[key].articulos += 1;
     map[key].total += Number(m.monto_total) || 0;
+    map[key].items.push(m);
   });
   return Object.values(map).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+}
+
+function openTicketModal(ticketKey) {
+  const tickets = getTicketsGrouped('todos');
+  const t = tickets.find((x) => x.key === ticketKey);
+  if (!t) return;
+
+  $('ticketModalTitle').textContent = `Ticket #${t.ticket}`;
+  $('ticketReceiptBody').innerHTML = `
+    <div class="ticket-meta-row"><span>LUGAR:</span><strong>${escapeHtml(t.tienda)}</strong></div>
+    <div class="ticket-meta-row"><span>FECHA:</span><strong>${escapeHtml(t.fecha)}</strong></div>
+    <div class="ticket-meta-row"><span>ARTÍCULOS:</span><strong>${t.articulos}</strong></div>
+    <hr class="ticket-divider" />
+    <div class="ticket-items-list">
+      ${t.items
+        .map((item) => {
+          const qtyStr =
+            Number(item.cantidad) > 0
+              ? `${item.cantidad} ${escapeHtml(item.unidad || '')}`
+              : escapeHtml(item.categoria || '');
+          return `
+            <div class="ticket-item-row">
+              <div class="ticket-item-name">
+                <span>${escapeHtml(item.concepto)}</span>
+                ${qtyStr ? `<span class="ticket-item-sub">${qtyStr}</span>` : ''}
+              </div>
+              <strong>${formatMoney(item.monto_total)}</strong>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+    <hr class="ticket-divider" />
+    <div class="ticket-total-row">
+      <span>TOTAL</span>
+      <span>${formatMoney(t.total)}</span>
+    </div>
+  `;
+
+  $('ticketModal').classList.remove('hidden');
+}
+
+function initTicketModal() {
+  const modal = $('ticketModal');
+  $('btnCloseTicketModal').addEventListener('click', () => modal.classList.add('hidden'));
+  $('btnDoneTicketModal').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
 }
 
 function renderDashGastosGenerales(period) {
@@ -1017,7 +1067,7 @@ function renderDashTickets(period) {
     rows
       .map(
         (r) => `
-        <tr>
+        <tr class="clickable-row" data-ticket-key="${escapeHtml(r.key)}" title="Clic para ver ticket">
           <td><strong>${escapeHtml(r.ticket)}</strong></td>
           <td>${escapeHtml(r.tienda)}</td>
           <td>${escapeHtml(r.fecha)}</td>
@@ -1038,7 +1088,7 @@ function renderDashTickets(period) {
       rows
         .map(
           (r) => `
-          <div class="ing-card">
+          <button type="button" class="ing-card" data-ticket-key="${escapeHtml(r.key)}">
             <div class="ing-card-top">
               <strong>Ticket #${escapeHtml(r.ticket)}</strong>
               <strong>${formatMoney(r.total)}</strong>
@@ -1047,7 +1097,7 @@ function renderDashTickets(period) {
               <span>${escapeHtml(r.tienda)}</span>
               <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
             </div>
-          </div>
+          </button>
         `
         )
         .join('') +
@@ -1058,6 +1108,13 @@ function renderDashTickets(period) {
         </div>
       </div>`;
   }
+
+  [tbody, cardsEl].forEach((container) => {
+    if (!container) return;
+    container.querySelectorAll('[data-ticket-key]').forEach((el) => {
+      el.addEventListener('click', () => openTicketModal(el.dataset.ticketKey));
+    });
+  });
 }
 
 function renderFamilySummary(period) {
@@ -1339,7 +1396,7 @@ function renderTicketsSummary() {
   tbody.innerHTML = rows
     .map(
       (r) => `
-      <tr>
+      <tr class="clickable-row" data-ticket-key="${escapeHtml(r.key)}" title="Clic para ver ticket">
         <td><strong>${escapeHtml(r.ticket)}</strong></td>
         <td>${escapeHtml(r.tienda)}</td>
         <td>${escapeHtml(r.fecha)}</td>
@@ -1354,7 +1411,7 @@ function renderTicketsSummary() {
     cardsEl.innerHTML = rows
       .map(
         (r) => `
-        <div class="ing-card">
+        <button type="button" class="ing-card" data-ticket-key="${escapeHtml(r.key)}">
           <div class="ing-card-top">
             <strong>Ticket #${escapeHtml(r.ticket)}</strong>
             <strong>${formatMoney(r.total)}</strong>
@@ -1363,11 +1420,18 @@ function renderTicketsSummary() {
             <span>${escapeHtml(r.tienda)}</span>
             <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
           </div>
-        </div>
+        </button>
       `
       )
       .join('');
   }
+
+  [tbody, cardsEl].forEach((container) => {
+    if (!container) return;
+    container.querySelectorAll('[data-ticket-key]').forEach((el) => {
+      el.addEventListener('click', () => openTicketModal(el.dataset.ticketKey));
+    });
+  });
 }
 
 // ---------- Historial ----------
@@ -2411,6 +2475,7 @@ function renderAll() {
 document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initForm();
+  initTicketModal();
   initEditMovimientoModal();
   initProductModal();
   initIngredienteModal();

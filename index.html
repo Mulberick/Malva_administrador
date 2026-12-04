@@ -592,6 +592,23 @@
     </main>
   </div>
 
+  <!-- Modal Detalle de Ticket (estilo recibo) -->
+  <div class="modal-backdrop hidden" id="ticketModal" role="dialog" aria-modal="true" aria-labelledby="ticketModalTitle">
+    <div class="modal-card ticket-receipt-card">
+      <div class="ticket-receipt-header">
+        <div>
+          <span class="ticket-brand">MALVA · TICKET DE COMPRA</span>
+          <h2 id="ticketModalTitle">Ticket #—</h2>
+        </div>
+        <button type="button" class="btn-icon" id="btnCloseTicketModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="ticketReceiptBody" class="ticket-receipt-body"></div>
+      <div class="modal-actions modal-actions-right">
+        <button type="button" class="btn-primary btn-sm" id="btnDoneTicketModal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Editar Movimiento -->
   <div class="modal-backdrop hidden" id="editMovModal" role="dialog" aria-modal="true" aria-labelledby="editMovTitle">
     <div class="modal-card">
