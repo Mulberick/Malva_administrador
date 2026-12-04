@@ -987,7 +987,17 @@ function getTicketsGrouped(period = 'todos', tipoFilter = 'todos') {
     const tienda = m.tienda || (m.tipo === 'Venta' ? 'Venta directa' : 'Sin tienda');
     const key = `${m.tipo}__${ticket}__${tienda}__${m.fecha}`;
     if (!map[key]) {
-      map[key] = { key, tipo: m.tipo, ticket, tienda, fecha: m.fecha, articulos: 0, total: 0, items: [] };
+      map[key] = {
+        key,
+        tipo: m.tipo,
+        ticket,
+        tienda,
+        fecha: m.fecha,
+        responsable: m.responsable || '—',
+        articulos: 0,
+        total: 0,
+        items: [],
+      };
     }
     map[key].articulos += 1;
     map[key].total += Number(m.monto_total) || 0;
@@ -1011,6 +1021,7 @@ function openTicketModal(ticketKey) {
   $('ticketReceiptBody').innerHTML = `
     <div class="ticket-meta-row"><span>TIPO:</span><strong>${escapeHtml(t.tipo)}</strong></div>
     <div class="ticket-meta-row"><span>${t.tipo === 'Venta' ? 'MODALIDAD:' : 'LUGAR:'}</span><strong>${escapeHtml(t.tienda)}</strong></div>
+    <div class="ticket-meta-row"><span>RESPONSABLE:</span><strong>${escapeHtml(t.responsable || '—')}</strong></div>
     <div class="ticket-meta-row"><span>FECHA:</span><strong>${escapeHtml(t.fecha)}</strong></div>
     <div class="ticket-meta-row"><span>ARTÍCULOS:</span><strong>${t.articulos}</strong></div>
     <hr class="ticket-divider" />
@@ -1577,7 +1588,7 @@ function renderDashTickets(period) {
             <strong>${formatMoney(r.total)}</strong>
           </div>
           <div class="ing-card-meta">
-            <span>${escapeHtml(r.tienda)}</span>
+            <span>${escapeHtml(r.tienda)} · ${escapeHtml(r.responsable)}</span>
             <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
           </div>
         </button>
@@ -1908,7 +1919,7 @@ function renderTicketsSummary() {
             <strong>${formatMoney(r.total)}</strong>
           </div>
           <div class="ing-card-meta">
-            <span>${escapeHtml(r.tienda)}</span>
+            <span>${escapeHtml(r.tienda)} · ${escapeHtml(r.responsable)}</span>
             <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
           </div>
         </button>
