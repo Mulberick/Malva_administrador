@@ -190,6 +190,8 @@ body {
   padding: 20px;
   box-shadow: var(--shadow);
   margin-bottom: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .form-card {
@@ -199,6 +201,7 @@ body {
 
 .card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -507,15 +510,23 @@ select:focus {
   gap: 16px;
 }
 
+.dash-grid > * {
+  min-width: 0;
+}
+
 /* Chart */
 .chart-container {
   min-height: 220px;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
 }
 
 .chart-scroll {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   cursor: grab;
@@ -533,8 +544,8 @@ select:focus {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   width: 200%;
-  min-width: 640px;
-  gap: 8px;
+  min-width: 560px;
+  gap: 6px;
   align-items: end;
   height: 190px;
   padding-top: 12px;
@@ -569,9 +580,11 @@ select:focus {
 .bar.gasto { background: var(--gasto); }
 
 .bar-label {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
   font-weight: 600;
+  white-space: nowrap;
+  text-transform: capitalize;
 }
 
 .chart-legend {

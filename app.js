@@ -810,7 +810,7 @@ function renderMonthlyChart() {
                   <div class="bar venta" style="height: ${vh}px"></div>
                   <div class="bar gasto" style="height: ${gh}px"></div>
                 </div>
-                <span class="bar-label">${escapeHtml(m.label)}</span>
+                <span class="bar-label">${escapeHtml(m.label.split(' ')[0])}</span>
               </div>
             `;
           })
