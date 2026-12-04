@@ -649,9 +649,11 @@ function initForm() {
     const tienda =
       tipo === 'Gasto'
         ? $('inputTienda').value.trim()
-        : generarTicketVenta
-          ? 'Venta directa'
-          : '';
+        : tipo === 'Muestra'
+          ? $('inputMermaTienda').value.trim()
+          : generarTicketVenta
+            ? 'Venta directa'
+            : '';
     const ingredienteId = tipo === 'Gasto' ? $('inputGastoIngrediente').value : '';
     const rawQty = tipo === 'Gasto' ? parseFloat($('inputGastoCantidad').value) || 0 : 0;
     const rawUnit = tipo === 'Gasto' ? $('inputGastoUnidad').value : '';
@@ -994,15 +996,17 @@ function renderCategoryBreakdown(period) {
 
 function getTicketsGrouped(period = 'todos', tipoFilter = 'todos') {
   const list = state.movimientos.filter((m) => {
-    if (m.tipo !== 'Gasto' && m.tipo !== 'Venta') return false;
+    if (m.tipo !== 'Gasto' && m.tipo !== 'Venta' && m.tipo !== 'Muestra') return false;
     if (tipoFilter !== 'todos' && m.tipo !== tipoFilter) return false;
     if (!m.no_ticket && !m.tienda) return false;
     return matchesPeriod(m.fecha, period);
   });
   const map = {};
   list.forEach((m) => {
-    const ticket = m.no_ticket || 'S/N';
-    const tienda = m.tienda || (m.tipo === 'Venta' ? 'Venta directa' : 'Sin tienda');
+    const ticket = m.no_ticket || (m.tipo === 'Muestra' ? 'Muestra' : 'S/N');
+    const tienda =
+      m.tienda ||
+      (m.tipo === 'Venta' ? 'Venta directa' : m.tipo === 'Muestra' ? 'Sin lugar' : 'Sin tienda');
     const key = `${m.tipo}__${ticket}__${tienda}__${m.fecha}`;
     if (!map[key]) {
       map[key] = {
@@ -1033,7 +1037,12 @@ function openTicketModal(ticketKey) {
 
   const brandEl = document.querySelector('#ticketModal .ticket-brand');
   if (brandEl) {
-    brandEl.textContent = t.tipo === 'Venta' ? 'MALVA · TICKET DE VENTA' : 'MALVA · TICKET DE COMPRA';
+    brandEl.textContent =
+      t.tipo === 'Venta'
+        ? 'MALVA · TICKET DE VENTA'
+        : t.tipo === 'Muestra'
+          ? 'MALVA · REGISTRO DE MUESTRA'
+          : 'MALVA · TICKET DE COMPRA';
   }
   $('ticketModalTitle').textContent = `Ticket #${t.ticket}`;
   $('ticketReceiptBody').innerHTML = `
@@ -2100,7 +2109,8 @@ function renderTicketsSummary() {
 
   tbody.innerHTML = rows
     .map((r) => {
-      const badgeCls = r.tipo === 'Venta' ? 'badge-venta' : 'badge-gasto';
+      const badgeCls =
+        r.tipo === 'Venta' ? 'badge-venta' : r.tipo === 'Gasto' ? 'badge-gasto' : 'badge-warn';
       return `
       <tr class="clickable-row" data-ticket-key="${escapeHtml(r.key)}" title="Clic para ver ticket">
         <td><span class="badge ${badgeCls}">${escapeHtml(r.tipo)}</span></td>
@@ -2117,7 +2127,8 @@ function renderTicketsSummary() {
   if (cardsEl) {
     cardsEl.innerHTML = rows
       .map((r) => {
-        const badgeCls = r.tipo === 'Venta' ? 'badge-venta' : 'badge-gasto';
+        const badgeCls =
+          r.tipo === 'Venta' ? 'badge-venta' : r.tipo === 'Gasto' ? 'badge-gasto' : 'badge-warn';
         return `
         <button type="button" class="ing-card" data-ticket-key="${escapeHtml(r.key)}">
           <div class="ing-card-top">
@@ -2182,7 +2193,7 @@ function renderHistorial() {
         <tr>
           <td>${escapeHtml(m.fecha)}</td>
           <td><span class="badge ${tipoBadge}">${escapeHtml(m.tipo)}</span></td>
-          <td>${escapeHtml(m.concepto)}</td>
+          <td>${escapeHtml(m.concepto)}${m.tipo === 'Muestra' && m.tienda ? `<br><small class="muted">📍 ${escapeHtml(m.tienda)}</small>` : ''}</td>
           <td>${escapeHtml(m.categoria)}</td>
           <td>${escapeHtml(m.responsable)}</td>
           <td>${Number(m.meses) > 1 ? `${m.meses}m` : 'Contado'}</td>
@@ -2218,7 +2229,7 @@ function renderHistorial() {
               <span class="badge ${tipoBadge}">${escapeHtml(m.tipo)}</span>
               <strong>${formatMoney(m.monto_total)}</strong>
             </div>
-            <div><strong>${escapeHtml(m.concepto)}</strong></div>
+            <div><strong>${escapeHtml(m.concepto)}</strong>${m.tipo === 'Muestra' && m.tienda ? `<div class="muted" style="font-size:0.78rem;">📍 ${escapeHtml(m.tienda)}</div>` : ''}</div>
             <div class="ing-card-meta">
               <span>${escapeHtml(m.categoria)} · ${escapeHtml(m.responsable)}</span>
               <span>${escapeHtml(m.fecha)}${Number(m.meses) > 1 ? ` · ${m.meses}m` : ''}</span>
@@ -3331,6 +3342,7 @@ function populateMermaProductSelect() {
 function applyMermaProductAutofill() {
   const motivo = $('inputMermaMotivo').value || 'Muestra';
   $('inputTipo').value = motivo;
+  $('mermaTiendaField')?.classList.toggle('hidden', motivo !== 'Muestra');
 
   // Sincronizar categoría sugerida según motivo
   const catSel = $('inputCategoria');
