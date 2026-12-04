@@ -57,19 +57,31 @@ function onEdit(e) {
     return;
   }
 
-  // 3. Auto-ID cuando se edita manualmente una fila en Movimientos, Productos o Ingredientes
+  // 3. Auto-ID secuencial cuando se edita manualmente una fila en Movimientos, Productos o Ingredientes
   if (row >= 2 && col > 1 && e.range.getValue() !== '') {
     const idCell = sheet.getRange(row, 1);
     if (!idCell.getValue()) {
-      if (name === SHEETS.MOVIMIENTOS) idCell.setValue(genId('MOV'));
-      else if (name === SHEETS.PRODUCTOS) idCell.setValue(genId('PROD'));
-      else if (name === SHEETS.INGREDIENTES) idCell.setValue(genId('ING'));
+      if (name === SHEETS.MOVIMIENTOS) idCell.setValue(nextSeqId(sheet, 'MOV'));
+      else if (name === SHEETS.PRODUCTOS) idCell.setValue(nextSeqId(sheet, 'PROD'));
+      else if (name === SHEETS.INGREDIENTES) idCell.setValue(nextSeqId(sheet, 'ING'));
     }
   }
 }
 
-function genId(prefix) {
-  return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+function nextSeqId(sheet, prefix, offset = 0) {
+  let max = 0;
+  if (sheet && sheet.getLastRow() > 1) {
+    const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+    const re = new RegExp('^' + prefix + '-(\\d+)$', 'i');
+    ids.forEach((r) => {
+      const m = String(r[0] || '').trim().match(re);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > max) max = n;
+      }
+    });
+  }
+  return prefix + '-' + (max + 1 + offset);
 }
 
 function isAuthorized(pin) {
@@ -635,10 +647,10 @@ function submitRegistroRapido(ss, regSheet) {
 
   const fechaObj = fechaRaw instanceof Date ? fechaRaw : new Date(fechaRaw);
   const fechaISO = Utilities.formatDate(fechaObj, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  const movId = genId('MOV');
 
   const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
   ensureMovimientosExtraColumns(movSheet);
+  const movId = nextSeqId(movSheet, 'MOV');
   movSheet.appendRow([
     movId,
     fechaISO,
@@ -667,7 +679,7 @@ function submitRegistroRapido(ss, regSheet) {
       const fCobro = Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
       const mCuota = i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase;
       cuotasSheet.appendRow([
-        genId('CUO'),
+        nextSeqId(cuotasSheet, 'CUO'),
         movId,
         tipo,
         concepto,

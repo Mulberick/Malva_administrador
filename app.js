@@ -155,6 +155,19 @@ function generateId(prefix = 'MOV') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function nextSequentialId(prefix, list, key = 'id', offset = 0) {
+  let max = 0;
+  const re = new RegExp(`^${prefix}-(\\d+)$`, 'i');
+  (list || []).forEach((item) => {
+    const m = String(item?.[key] || '').trim().match(re);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > max) max = n;
+    }
+  });
+  return `${prefix}-${max + 1 + offset}`;
+}
+
 function enableDragScroll(el) {
   if (!el || el.dataset.dragBound === '1') return;
   el.dataset.dragBound = '1';
@@ -579,7 +592,7 @@ function initForm() {
     const ingObj = state.ingredientes.find((i) => String(i.id) === String(ingredienteId));
     const normalized = normalizeCantidad(rawQty, rawUnit, ingObj?.unidad_base || '');
 
-    const movId = generateId('MOV');
+    const movId = nextSequentialId('MOV', state.movimientos, 'id');
     const nuevoMovimiento = {
       id: movId,
       fecha,
@@ -606,7 +619,7 @@ function initForm() {
       for (let i = 0; i < meses; i++) {
         const montoCuota = i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase;
         nuevasCuotas.push({
-          id_cuota: generateId('CUO'),
+          id_cuota: nextSequentialId('CUO', state.pagosMeses, 'id_cuota', i),
           id_movimiento: movId,
           tipo,
           concepto,
@@ -2054,7 +2067,7 @@ function initIngredienteModal() {
     }
 
     const ingrediente = {
-      id: id || generateId('ING'),
+      id: id || nextSequentialId('ING', state.ingredientes, 'id'),
       nombre,
       categoria: $('ingCategoria').value,
       unidad_base: $('ingUnidad').value,
@@ -2263,7 +2276,7 @@ function initProductModal() {
       existing.cantidad_receta = Number((Number(existing.cantidad_receta) + qty).toFixed(2));
     } else {
       state.draftRecipeItems.push({
-        id_receta: generateId('REC'),
+        id_receta: nextSequentialId('REC', [...state.recetas, ...state.draftRecipeItems], 'id_receta'),
         id_producto: $('prodId').value || '',
         id_ingrediente: ingId,
         cantidad_receta: qty,
@@ -2320,7 +2333,7 @@ function initProductModal() {
     }
 
     const producto = {
-      id: id || generateId('PROD'),
+      id: id || nextSequentialId('PROD', state.productos, 'id'),
       nombre,
       precio_cliente_individual: parseFloat($('prodClienteInd').value) || 0,
       precio_cliente_mayoreo: parseFloat($('prodClienteMay').value) || 0,
@@ -2337,8 +2350,8 @@ function initProductModal() {
       const action = id ? 'updateProducto' : 'addProducto';
       await postToSheet({ action, producto });
 
-      const recipeItems = state.draftRecipeItems.map((item) => ({
-        id_receta: item.id_receta || generateId('REC'),
+      const recipeItems = state.draftRecipeItems.map((item, idx) => ({
+        id_receta: item.id_receta || nextSequentialId('REC', state.recetas, 'id_receta', idx),
         id_producto: producto.id,
         id_ingrediente: item.id_ingrediente,
         cantidad_receta: Number(item.cantidad_receta) || 0,
