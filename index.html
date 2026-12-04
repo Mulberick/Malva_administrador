@@ -78,13 +78,42 @@
             <!-- Tipo Toggle -->
             <div class="type-toggle" role="radiogroup" aria-label="Tipo de movimiento">
               <button type="button" class="type-btn active-venta" id="btnTipoVenta" data-tipo="Venta">
-                ＋ Venta / Ingreso
+                ＋ Venta
               </button>
               <button type="button" class="type-btn" id="btnTipoGasto" data-tipo="Gasto">
-                － Gasto / Compra
+                － Gasto
+              </button>
+              <button type="button" class="type-btn" id="btnTipoMerma" data-tipo="Muestra">
+                🎁 Muestra / Merma
               </button>
             </div>
             <input type="hidden" id="inputTipo" value="Venta" />
+
+            <!-- Autorrelleno Muestra / Merma -->
+            <div class="merma-autofill-box hidden" id="mermaProductHelper">
+              <div class="form-grid venta-autofill-grid">
+                <div class="field">
+                  <label for="inputMermaMotivo">Motivo</label>
+                  <select id="inputMermaMotivo">
+                    <option value="Muestra">🎁 Muestra / Consignación</option>
+                    <option value="Merma">🔥 Merma / Producto dañado</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inputMermaProducto">Producto</label>
+                  <select id="inputMermaProducto">
+                    <option value="">— Captura manual —</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inputMermaCantidad">Cantidad</label>
+                  <input type="number" id="inputMermaCantidad" min="1" step="1" value="1" />
+                </div>
+              </div>
+              <p class="muted small-note" id="mermaCostPreview">
+                Costo calculado por receta (no duplica el gasto de insumos en caja).
+              </p>
+            </div>
 
             <!-- Autorrelleno rápido desde Catálogo de Productos (solo para Ventas) -->
             <div class="venta-autofill-box" id="ventaProductHelper">
@@ -369,6 +398,12 @@
             <strong class="kpi-value" id="kpiPendienteMeses">$0.00</strong>
             <span class="kpi-sub" id="kpiCuotasCount">0 cuotas futuras</span>
           </div>
+
+          <div class="kpi-card kpi-merma">
+            <span class="kpi-label">Muestras y Merma</span>
+            <strong class="kpi-value" id="kpiMerma">$0.00</strong>
+            <span class="kpi-sub" id="kpiMermaSub">Muestras: $0.00 · Merma: $0.00</span>
+          </div>
         </div>
 
         <!-- Charts & Breakdowns -->
@@ -463,6 +498,8 @@
               <option value="todos">Todos los tipos</option>
               <option value="Venta">Solo Ventas</option>
               <option value="Gasto">Solo Gastos</option>
+              <option value="Muestra">Solo Muestras</option>
+              <option value="Merma">Solo Merma</option>
             </select>
             <select id="histResponsable">
               <option value="todos">Todos los familiares</option>

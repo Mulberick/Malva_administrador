@@ -197,7 +197,7 @@ function applyDataValidations(ss) {
   if (movSheet) {
     const rows = 500;
     movSheet.getRange(2, 3, rows, 1).setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInList(['Venta', 'Gasto'], true).build()
+      SpreadsheetApp.newDataValidation().requireValueInList(['Venta', 'Gasto', 'Muestra', 'Merma'], true).build()
     );
     movSheet.getRange(2, 5, rows, 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('A2:B50'), true).build()
@@ -334,7 +334,7 @@ function buildGraficasSheet(ss) {
   // 1. Resumen Mensual (12 meses del año actual)
   const year = new Date().getFullYear();
   sheet.getRange('A3').setValue(`Resumen Mensual (${year})`).setFontWeight('bold').setFontColor('#4D1D20');
-  sheet.getRange('A4:D4').setValues([['Mes', 'Ventas', 'Gastos', 'Ganancia Neta']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  sheet.getRange('A4:F4').setValues([['Mes', 'Ventas', 'Gastos', 'Ganancia Neta', 'Muestras', 'Merma']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
   for (let m = 1; m <= 12; m++) {
     const r = 4 + m;
     const ym = `${year}-${String(m).padStart(2, '0')}`;
@@ -343,33 +343,35 @@ function buildGraficasSheet(ss) {
     sheet.getRange(r, 2).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
     sheet.getRange(r, 3).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
     sheet.getRange(r, 4).setFormula(`=B${r}-C${r}`);
+    sheet.getRange(r, 5).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Muestra",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
+    sheet.getRange(r, 6).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Merma",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
   }
-  sheet.getRange('B5:D16').setNumberFormat('$#,##0.00');
+  sheet.getRange('B5:F16').setNumberFormat('$#,##0.00');
 
-  // 2. Gastos por Categoría
-  sheet.getRange('F3').setValue('Gastos por Categoría').setFontWeight('bold').setFontColor('#4D1D20');
-  sheet.getRange('F4:G4').setValues([['Categoría', 'Gasto Total']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  // 2. Gastos por Categoría (Cols H:I)
+  sheet.getRange('H3').setValue('Gastos por Categoría').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('H4:I4').setValues([['Categoría', 'Gasto Total']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
   const catGastos = readCatalogos().categoriasGasto;
   const cats = catGastos.length ? catGastos : ['Insumos / Ingredientes', 'Empaque', 'Envíos / Entregas', 'Equipo / Utensilios', 'Marketing', 'Servicios', 'Otro gasto'];
   cats.forEach((cat, idx) => {
     const r = 5 + idx;
-    sheet.getRange(r, 6).setValue(cat);
-    sheet.getRange(r, 7).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,F${r})`);
+    sheet.getRange(r, 8).setValue(cat);
+    sheet.getRange(r, 9).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,H${r})`);
   });
-  sheet.getRange(5, 7, cats.length, 1).setNumberFormat('$#,##0.00');
+  sheet.getRange(5, 9, cats.length, 1).setNumberFormat('$#,##0.00');
 
-  // 3. Ventas y Gastos por Familiar
-  sheet.getRange('I3').setValue('Resumen por Familiar').setFontWeight('bold').setFontColor('#4D1D20');
-  sheet.getRange('I4:K4').setValues([['Familiar', 'Ventas', 'Gastos']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  // 3. Ventas y Gastos por Familiar (Cols K:M)
+  sheet.getRange('K3').setValue('Resumen por Familiar').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('K4:M4').setValues([['Familiar', 'Ventas', 'Gastos']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
   const fams = readCatalogos().familiares;
   const famList = fams.length ? fams : ['Alexia', 'Juan', 'Erika', 'Daniel'];
   famList.forEach((f, idx) => {
     const r = 5 + idx;
-    sheet.getRange(r, 9).setValue(f);
-    sheet.getRange(r, 10).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,I${r})`);
-    sheet.getRange(r, 11).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,I${r})`);
+    sheet.getRange(r, 11).setValue(f);
+    sheet.getRange(r, 12).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,K${r})`);
+    sheet.getRange(r, 13).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,K${r})`);
   });
-  sheet.getRange(5, 10, famList.length, 2).setNumberFormat('$#,##0.00');
+  sheet.getRange(5, 12, famList.length, 2).setNumberFormat('$#,##0.00');
 
   // Gráfica 1: Ventas vs Gastos Mensuales
   const chartMonthly = sheet
@@ -388,8 +390,8 @@ function buildGraficasSheet(ss) {
   const chartCat = sheet
     .newChart()
     .setChartType(Charts.ChartType.PIE)
-    .addRange(sheet.getRange(4, 6, cats.length + 1, 2))
-    .setPosition(18, 7, 0, 0)
+    .addRange(sheet.getRange(4, 8, cats.length + 1, 2))
+    .setPosition(18, 8, 0, 0)
     .setOption('title', 'Distribución de Gastos por Categoría')
     .setOption('width', 460)
     .setOption('height', 300)
@@ -400,7 +402,7 @@ function buildGraficasSheet(ss) {
   const chartFam = sheet
     .newChart()
     .setChartType(Charts.ChartType.BAR)
-    .addRange(sheet.getRange(4, 9, famList.length + 1, 3))
+    .addRange(sheet.getRange(4, 11, famList.length + 1, 3))
     .setPosition(35, 1, 0, 0)
     .setOption('title', 'Ventas y Gastos por Familiar')
     .setOption('colors', ['#266941', '#A63434'])
@@ -409,7 +411,21 @@ function buildGraficasSheet(ss) {
     .build();
   sheet.insertChart(chartFam);
 
-  sheet.autoResizeColumns(1, 11);
+  // Gráfica 4: Muestras y Merma Mensual
+  const chartMerma = sheet
+    .newChart()
+    .setChartType(Charts.ChartType.COLUMN)
+    .addRange(sheet.getRange('A4:A16'))
+    .addRange(sheet.getRange('E4:F16'))
+    .setPosition(35, 8, 0, 0)
+    .setOption('title', `Muestras y Merma (${year})`)
+    .setOption('colors', ['#B26A1D', '#7A4B3A'])
+    .setOption('width', 460)
+    .setOption('height', 260)
+    .build();
+  sheet.insertChart(chartMerma);
+
+  sheet.autoResizeColumns(1, 13);
 }
 
 function ensureRecetasSheet(ss) {

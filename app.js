@@ -12,6 +12,7 @@ const STORAGE_KEYS = {
 const DEFAULT_CATALOGOS = {
   categoriasVenta: ['Venta de producto', 'Pedidos especiales', 'Eventos / Mayoreo', 'Otro ingreso'],
   categoriasGasto: ['Insumos / Ingredientes', 'Empaque', 'Envíos / Entregas', 'Equipo / Utensilios', 'Marketing', 'Servicios', 'Otro gasto'],
+  categoriasMerma: ['Muestra / Degustación', 'Consignación', 'Merma / Quemado', 'Producto dañado / caducado'],
   familiares: ['Alexia', 'Juan', 'Erika', 'Daniel'],
   metodosPago: ['Efectivo', 'Transferencia', 'Tarjeta débito', 'Tarjeta crédito'],
 };
@@ -388,7 +389,11 @@ function populateCatalogSelects() {
 
 function updateCategoryOptions() {
   const tipo = $('inputTipo').value;
-  const list = tipo === 'Venta' ? state.catalogos.categoriasVenta : state.catalogos.categoriasGasto;
+  let list = state.catalogos.categoriasGasto;
+  if (tipo === 'Venta') list = state.catalogos.categoriasVenta;
+  else if (tipo === 'Muestra' || tipo === 'Merma') {
+    list = state.catalogos.categoriasMerma || DEFAULT_CATALOGOS.categoriasMerma;
+  }
   $('inputCategoria').innerHTML = list
     .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
     .join('');
@@ -443,8 +448,11 @@ function initForm() {
     $('inputTipo').value = 'Venta';
     $('btnTipoVenta').classList.add('active-venta');
     $('btnTipoGasto').classList.remove('active-gasto');
+    $('btnTipoMerma').classList.remove('active-merma');
     $('ventaProductHelper').classList.remove('hidden');
     $('gastoTicketHelper').classList.add('hidden');
+    $('mermaProductHelper').classList.add('hidden');
+    $('installmentsBox').classList.remove('hidden');
     updateCategoryOptions();
   });
 
@@ -452,9 +460,33 @@ function initForm() {
     $('inputTipo').value = 'Gasto';
     $('btnTipoGasto').classList.add('active-gasto');
     $('btnTipoVenta').classList.remove('active-venta');
+    $('btnTipoMerma').classList.remove('active-merma');
     $('ventaProductHelper').classList.add('hidden');
     $('gastoTicketHelper').classList.remove('hidden');
+    $('mermaProductHelper').classList.add('hidden');
+    $('installmentsBox').classList.remove('hidden');
     updateCategoryOptions();
+  });
+
+  $('btnTipoMerma').addEventListener('click', () => {
+    const motivo = $('inputMermaMotivo').value || 'Muestra';
+    $('inputTipo').value = motivo;
+    $('btnTipoMerma').classList.add('active-merma');
+    $('btnTipoVenta').classList.remove('active-venta');
+    $('btnTipoGasto').classList.remove('active-gasto');
+    $('ventaProductHelper').classList.add('hidden');
+    $('gastoTicketHelper').classList.add('hidden');
+    $('mermaProductHelper').classList.remove('hidden');
+    $('installmentsBox').classList.add('hidden');
+    $('toggleMeses').checked = false;
+    $('installmentsBody').classList.add('hidden');
+    updateCategoryOptions();
+    applyMermaProductAutofill();
+  });
+
+  ['inputMermaMotivo', 'inputMermaProducto', 'inputMermaCantidad'].forEach((id) => {
+    $(id).addEventListener('change', applyMermaProductAutofill);
+    $(id).addEventListener('input', applyMermaProductAutofill);
   });
 
   $('inputGastoIngrediente').addEventListener('change', () => {
@@ -594,8 +626,11 @@ function initForm() {
       $('inputFecha').value = todayISO();
       $('inputTipo').value = tipo;
       $('inputVentaCantidad').value = '1';
+      $('inputMermaCantidad').value = '1';
       $('ventaProductHelper').classList.toggle('hidden', tipo !== 'Venta');
       $('gastoTicketHelper').classList.toggle('hidden', tipo !== 'Gasto');
+      $('mermaProductHelper').classList.toggle('hidden', tipo !== 'Muestra' && tipo !== 'Merma');
+      $('installmentsBox').classList.toggle('hidden', tipo === 'Muestra' || tipo === 'Merma');
       updateGastoUnitPreview();
       $('inputResponsable').value = state.responsable;
       $('toggleMeses').checked = false;
@@ -644,6 +679,8 @@ function getPeriodTotals(ym) {
 
   let ventas = 0;
   let gastos = 0;
+  let muestras = 0;
+  let mermas = 0;
   let ventasCount = 0;
 
   contado.forEach((m) => {
@@ -651,8 +688,12 @@ function getPeriodTotals(ym) {
     if (m.tipo === 'Venta') {
       ventas += val;
       ventasCount++;
-    } else {
+    } else if (m.tipo === 'Gasto') {
       gastos += val;
+    } else if (m.tipo === 'Muestra') {
+      muestras += val;
+    } else if (m.tipo === 'Merma') {
+      mermas += val;
     }
   });
 
@@ -661,17 +702,17 @@ function getPeriodTotals(ym) {
     if (c.tipo === 'Venta') {
       ventas += val;
       ventasCount++;
-    } else {
+    } else if (c.tipo === 'Gasto') {
       gastos += val;
     }
   });
 
-  return { ventas, gastos, neto: ventas - gastos, ventasCount };
+  return { ventas, gastos, muestras, mermas, neto: ventas - gastos, ventasCount };
 }
 
 function renderDashboard() {
   const ym = $('dashMonthFilter').value || monthKey(todayISO());
-  const { ventas, gastos, neto, ventasCount } = getPeriodTotals(ym);
+  const { ventas, gastos, muestras, mermas, neto, ventasCount } = getPeriodTotals(ym);
 
   $('kpiVentas').textContent = formatMoney(ventas);
   $('kpiVentasCount').textContent = `${ventasCount} registro(s)`;
@@ -685,6 +726,9 @@ function renderDashboard() {
   const totalPendienteMeses = cuotasPendientes.reduce((acc, c) => acc + (Number(c.monto_cuota) || 0), 0);
   $('kpiPendienteMeses').textContent = formatMoney(totalPendienteMeses);
   $('kpiCuotasCount').textContent = `${cuotasPendientes.length} cuota(s) por pagar`;
+
+  $('kpiMerma').textContent = formatMoney(muestras + mermas);
+  $('kpiMermaSub').textContent = `Muestras: ${formatMoney(muestras)} · Merma: ${formatMoney(mermas)}`;
 
   renderMonthlyChart();
   renderCategoryBreakdown(ym);
@@ -1093,7 +1137,12 @@ function renderHistorial() {
 
   tbody.innerHTML = rows
     .map((m) => {
-      const tipoBadge = m.tipo === 'Venta' ? 'badge-venta' : 'badge-gasto';
+      const tipoBadge =
+        m.tipo === 'Venta'
+          ? 'badge-venta'
+          : m.tipo === 'Gasto'
+            ? 'badge-gasto'
+            : 'badge-warn';
       const estadoBadge = m.estado === 'Por reembolsar' ? 'badge-warn' : 'badge-neutral';
       return `
         <tr>
@@ -1297,6 +1346,56 @@ function initSettingsModal() {
     await fetchFromSheet();
     showToast('Datos actualizados.');
   });
+}
+
+// ---------- Autorrelleno de Muestra / Merma ----------
+function populateMermaProductSelect() {
+  const sel = $('inputMermaProducto');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML =
+    `<option value="">— Captura manual —</option>` +
+    state.productos
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
+      .join('');
+  if (prev && state.productos.some((p) => String(p.id) === String(prev))) {
+    sel.value = prev;
+  }
+}
+
+function applyMermaProductAutofill() {
+  const motivo = $('inputMermaMotivo').value || 'Muestra';
+  $('inputTipo').value = motivo;
+
+  // Sincronizar categoría sugerida según motivo
+  const catSel = $('inputCategoria');
+  const matchCat = Array.from(catSel.options).find((o) =>
+    o.value.toLowerCase().includes(motivo.toLowerCase())
+  );
+  if (matchCat) catSel.value = matchCat.value;
+
+  const prodId = $('inputMermaProducto').value;
+  if (!prodId) {
+    $('mermaCostPreview').textContent =
+      'Captura el costo estimado manualmente (no duplica el gasto de insumos en caja).';
+    return;
+  }
+
+  const prod = state.productos.find((p) => String(p.id) === String(prodId));
+  if (!prod) return;
+
+  const cantidad = Math.max(1, parseInt($('inputMermaCantidad').value, 10) || 1);
+  const unitCost = getProductRecipeCost(prod.id);
+  const totalCost = unitCost * cantidad;
+
+  $('inputConcepto').value = `${cantidad > 1 ? `${cantidad}x ` : ''}${prod.nombre} (${motivo})`;
+  if (totalCost > 0) {
+    $('inputMonto').value = totalCost.toFixed(2);
+    $('mermaCostPreview').textContent = `Costo estimado por receta: ${formatMoney(unitCost)} × ${cantidad} = ${formatMoney(totalCost)} (no duplica gastos en caja).`;
+  } else {
+    $('mermaCostPreview').textContent =
+      'Este producto aún no tiene receta/costos registrados; escribe el costo estimado en Monto total.';
+  }
 }
 
 // ---------- Autorrelleno de Venta desde Productos ----------
@@ -1794,6 +1893,7 @@ function initProductModal() {
 function renderAll() {
   populateCatalogSelects();
   populateVentaProductSelect();
+  populateMermaProductSelect();
   populateGastoIngredienteSelect();
   populateMonthFilter();
   populateChartYearFilter();
