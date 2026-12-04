@@ -63,10 +63,10 @@ function setup() {
 
   if (catSheet.getLastRow() <= 1) {
     const defaults = [
-      ['Venta de producto', 'Insumos / Ingredientes', 'Mamá', 'Efectivo'],
-      ['Pedidos especiales', 'Empaque', 'Papá', 'Transferencia'],
-      ['Eventos / Mayoreo', 'Envíos / Entregas', 'Leon', 'Tarjeta débito'],
-      ['Otro ingreso', 'Equipo / Utensilios', 'Hermana/o', 'Tarjeta crédito'],
+      ['Venta de producto', 'Insumos / Ingredientes', 'Alexia', 'Efectivo'],
+      ['Pedidos especiales', 'Empaque', 'Juan', 'Transferencia'],
+      ['Eventos / Mayoreo', 'Envíos / Entregas', 'Erika', 'Tarjeta débito'],
+      ['Otro ingreso', 'Equipo / Utensilios', 'Daniel', 'Tarjeta crédito'],
       ['', 'Marketing', '', ''],
       ['', 'Servicios', '', ''],
       ['', 'Otro gasto', '', ''],
@@ -258,6 +258,17 @@ function doPost(e) {
 
     if (body.action === 'deleteProducto') {
       deleteRowsByColumn(ensureProductosSheet(ss), 0, body.id);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'updateFamiliares') {
+      const catSheet = ss.getSheetByName(SHEETS.CATALOGOS);
+      const list = Array.isArray(body.familiares) ? body.familiares : [];
+      const maxRows = Math.max(catSheet.getLastRow() - 1, list.length, 1);
+      catSheet.getRange(2, 3, maxRows, 1).clearContent();
+      if (list.length > 0) {
+        catSheet.getRange(2, 3, list.length, 1).setValues(list.map((name) => [name]));
+      }
       return jsonResponse({ ok: true });
     }
 

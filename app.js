@@ -12,7 +12,7 @@ const STORAGE_KEYS = {
 const DEFAULT_CATALOGOS = {
   categoriasVenta: ['Venta de producto', 'Pedidos especiales', 'Eventos / Mayoreo', 'Otro ingreso'],
   categoriasGasto: ['Insumos / Ingredientes', 'Empaque', 'Envíos / Entregas', 'Equipo / Utensilios', 'Marketing', 'Servicios', 'Otro gasto'],
-  familiares: ['Mamá', 'Papá', 'Leon', 'Hermana/o'],
+  familiares: ['Alexia', 'Juan', 'Erika', 'Daniel'],
   metodosPago: ['Efectivo', 'Transferencia', 'Tarjeta débito', 'Tarjeta crédito'],
 };
 
@@ -975,13 +975,90 @@ async function deleteMovimiento(id) {
   }
 }
 
+// ---------- Administración de Usuarios ----------
+function renderUsersAdmin() {
+  const container = $('usersAdminList');
+  if (!container) return;
+
+  const list = state.catalogos.familiares || [];
+  container.innerHTML = list
+    .map(
+      (name) => `
+      <span class="user-chip">
+        <span>${escapeHtml(name)}</span>
+        <button type="button" data-remove-user="${escapeHtml(name)}" aria-label="Eliminar ${escapeHtml(name)}" title="Eliminar usuario">✕</button>
+      </span>
+    `
+    )
+    .join('');
+
+  container.querySelectorAll('[data-remove-user]').forEach((btn) => {
+    btn.addEventListener('click', () => removeUser(btn.dataset.removeUser));
+  });
+}
+
+async function saveFamiliares(nextList) {
+  try {
+    await postToSheet({ action: 'updateFamiliares', familiares: nextList });
+    state.catalogos.familiares = nextList;
+    if (!state.scriptUrl) saveLocalData();
+    renderAll();
+    return true;
+  } catch (err) {
+    showToast(err.message || 'Error al actualizar usuarios.');
+    return false;
+  }
+}
+
+async function addUser() {
+  const input = $('inputNewUser');
+  const name = input.value.trim();
+  if (!name) {
+    showToast('Escribe el nombre del usuario.');
+    return;
+  }
+  const exists = state.catalogos.familiares.some(
+    (f) => f.toLowerCase() === name.toLowerCase()
+  );
+  if (exists) {
+    showToast('Ese usuario ya existe.');
+    return;
+  }
+
+  const ok = await saveFamiliares([...state.catalogos.familiares, name]);
+  if (ok) {
+    input.value = '';
+    showToast(`Usuario "${name}" agregado.`);
+  }
+}
+
+async function removeUser(name) {
+  if (state.catalogos.familiares.length <= 1) {
+    showToast('Debe quedar al menos un usuario.');
+    return;
+  }
+  if (!confirm(`¿Quitar a "${name}" de la lista de usuarios?`)) return;
+
+  const nextList = state.catalogos.familiares.filter((f) => f !== name);
+  const ok = await saveFamiliares(nextList);
+  if (ok) showToast(`Usuario "${name}" eliminado.`);
+}
+
 // ---------- Modal Settings ----------
 function initSettingsModal() {
   const modal = $('settingsModal');
   $('btnOpenSettings').addEventListener('click', () => {
     $('inputScriptUrl').value = state.scriptUrl;
     $('inputPin').value = state.pin;
+    renderUsersAdmin();
     modal.classList.remove('hidden');
+  });
+  $('btnAddUser').addEventListener('click', addUser);
+  $('inputNewUser').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addUser();
+    }
   });
   $('btnCloseSettings').addEventListener('click', () => modal.classList.add('hidden'));
   modal.addEventListener('click', (e) => {
@@ -1267,6 +1344,7 @@ function renderAll() {
   populateCatalogSelects();
   populateVentaProductSelect();
   populateMonthFilter();
+  renderUsersAdmin();
   renderProductos();
   renderDashboard();
   renderMesesTab();

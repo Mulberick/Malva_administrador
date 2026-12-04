@@ -848,11 +848,73 @@ select:focus {
 .modal-card {
   width: 100%;
   max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--surface);
   border-radius: var(--radius);
   border: 1px solid var(--border);
   padding: 20px;
   box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
+}
+
+.status-badge-text {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  border-left: 1px solid var(--border);
+  padding-left: 6px;
+}
+
+.settings-section h3 {
+  margin: 0 0 4px;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  color: var(--malva);
+  font-size: 1.2rem;
+}
+
+.settings-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 16px 0;
+}
+
+.user-add-row {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.user-add-row input {
+  flex: 1;
+}
+
+.users-admin-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--malva-soft);
+  border: 1px solid #DFC8C5;
+  color: var(--malva-dark);
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.user-chip button {
+  border: none;
+  background: transparent;
+  color: var(--gasto);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.88rem;
 }
 
 .modal-card-sm {
