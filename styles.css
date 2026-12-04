@@ -141,7 +141,7 @@ body {
 /* Tabs */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
   margin: 16px 0;
 }
@@ -1182,8 +1182,116 @@ select:focus {
   grid-template-columns: 1.5fr 1.3fr 0.7fr;
 }
 
+.gasto-ticket-box {
+  background: var(--gasto-bg);
+  border: 1px solid #E9CACA;
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.view-switch {
+  display: flex;
+  gap: 6px;
+}
+
+.view-switch .active-view {
+  background: var(--malva);
+  color: #FFFDF9;
+  border-color: var(--malva);
+}
+
+.product-cost-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--malva-soft);
+  color: var(--malva-dark);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.recipe-section {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  margin: 10px 0 12px;
+}
+
+.recipe-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.recipe-header h4 {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--malva);
+}
+
+.recipe-header strong {
+  color: var(--malva);
+  font-size: 0.92rem;
+}
+
+.recipe-add-row {
+  display: grid;
+  grid-template-columns: 1fr 90px auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.recipe-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.recipe-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+}
+
+.recipe-item-row button {
+  border: none;
+  background: transparent;
+  color: var(--gasto);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recipe-margins-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.margin-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  display: flex;
+  justify-content: space-between;
+}
+
 @media (max-width: 600px) {
-  .venta-autofill-grid {
+  .venta-autofill-grid,
+  .recipe-margins-box {
     grid-template-columns: 1fr;
   }
   .price-groups-grid {

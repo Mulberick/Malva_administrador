@@ -55,6 +55,29 @@ const DEFAULT_PRODUCTS = [
   },
 ];
 
+const DEFAULT_INGREDIENTES = [
+  { id: 'ING-1', nombre: 'Flor de Jamaica', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-2', nombre: 'Queso Crema', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-3', nombre: 'Leche Condensada', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-4', nombre: 'Leche Evaporada', categoria: 'Ingredientes', unidad_base: 'ml', costo_unitario_manual: 0 },
+  { id: 'ING-5', nombre: 'Galleta María / Molida', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-6', nombre: 'Mantequilla', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-7', nombre: 'Azúcar', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-8', nombre: 'Grenetina / Fécula de Maíz', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-9', nombre: 'Zanahoria', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-10', nombre: 'Harina de Trigo', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-11', nombre: 'Huevo', categoria: 'Ingredientes', unidad_base: 'pza', costo_unitario_manual: 0 },
+  { id: 'ING-12', nombre: 'Aceite Vegetal', categoria: 'Ingredientes', unidad_base: 'ml', costo_unitario_manual: 0 },
+  { id: 'ING-13', nombre: 'Canela Molida', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-14', nombre: 'Polvo para Hornear / Bicarbonato', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-15', nombre: 'Nuez / Pasas', categoria: 'Ingredientes', unidad_base: 'g', costo_unitario_manual: 0 },
+  { id: 'ING-16', nombre: 'Base / Molde Pay Individual', categoria: 'Empaques', unidad_base: 'pza', costo_unitario_manual: 0 },
+  { id: 'ING-17', nombre: 'Base / Molde Pay Grande', categoria: 'Empaques', unidad_base: 'pza', costo_unitario_manual: 0 },
+  { id: 'ING-18', nombre: 'Domo / Caja Pastel Individual', categoria: 'Empaques', unidad_base: 'pza', costo_unitario_manual: 0 },
+  { id: 'ING-19', nombre: 'Domo / Caja Pastel Grande', categoria: 'Empaques', unidad_base: 'pza', costo_unitario_manual: 0 },
+  { id: 'ING-20', nombre: 'Etiquetas / Cucharas / Servilletas', categoria: 'Insumos', unidad_base: 'pza', costo_unitario_manual: 0 },
+];
+
 const state = {
   scriptUrl: localStorage.getItem(STORAGE_KEYS.SCRIPT_URL) || '',
   pin: localStorage.getItem(STORAGE_KEYS.PIN) || '',
@@ -62,6 +85,9 @@ const state = {
   movimientos: [],
   pagosMeses: [],
   productos: [],
+  ingredientes: [],
+  recetas: [],
+  draftRecipeItems: [],
   catalogos: structuredClone(DEFAULT_CATALOGOS),
   selectedProjectionMonth: null,
 };
@@ -200,6 +226,8 @@ function saveLocalData() {
       movimientos: state.movimientos,
       pagosMeses: state.pagosMeses,
       productos: state.productos,
+      ingredientes: state.ingredientes,
+      recetas: state.recetas,
       catalogos: state.catalogos,
     })
   );
@@ -213,6 +241,8 @@ function loadLocalData() {
       state.movimientos = parsed.movimientos || [];
       state.pagosMeses = parsed.pagosMeses || [];
       state.productos = parsed.productos || structuredClone(DEFAULT_PRODUCTS);
+      state.ingredientes = parsed.ingredientes || structuredClone(DEFAULT_INGREDIENTES);
+      state.recetas = parsed.recetas || [];
       state.catalogos = parsed.catalogos || structuredClone(DEFAULT_CATALOGOS);
       return;
     } catch {
@@ -222,6 +252,8 @@ function loadLocalData() {
   state.movimientos = [];
   state.pagosMeses = [];
   state.productos = structuredClone(DEFAULT_PRODUCTS);
+  state.ingredientes = structuredClone(DEFAULT_INGREDIENTES);
+  state.recetas = [];
   state.catalogos = structuredClone(DEFAULT_CATALOGOS);
 }
 
@@ -266,6 +298,8 @@ async function fetchFromSheet() {
     state.movimientos = data.movimientos || [];
     state.pagosMeses = data.pagosMeses || [];
     state.productos = data.productos || [];
+    state.ingredientes = data.ingredientes?.length ? data.ingredientes : structuredClone(DEFAULT_INGREDIENTES);
+    state.recetas = data.recetas || [];
     if (data.catalogos) {
       state.catalogos = {
         categoriasVenta: data.catalogos.categoriasVenta?.length ? data.catalogos.categoriasVenta : DEFAULT_CATALOGOS.categoriasVenta,
@@ -410,6 +444,7 @@ function initForm() {
     $('btnTipoVenta').classList.add('active-venta');
     $('btnTipoGasto').classList.remove('active-gasto');
     $('ventaProductHelper').classList.remove('hidden');
+    $('gastoTicketHelper').classList.add('hidden');
     updateCategoryOptions();
   });
 
@@ -418,7 +453,30 @@ function initForm() {
     $('btnTipoGasto').classList.add('active-gasto');
     $('btnTipoVenta').classList.remove('active-venta');
     $('ventaProductHelper').classList.add('hidden');
+    $('gastoTicketHelper').classList.remove('hidden');
     updateCategoryOptions();
+  });
+
+  $('inputGastoIngrediente').addEventListener('change', () => {
+    const ingId = $('inputGastoIngrediente').value;
+    const ing = state.ingredientes.find((i) => String(i.id) === String(ingId));
+    if (ing) {
+      $('inputGastoUnidad').value = ing.unidad_base || 'g';
+      if (!$('inputConcepto').value.trim()) {
+        $('inputConcepto').value = ing.nombre;
+      }
+      const catSel = $('inputCategoria');
+      const matchCat = Array.from(catSel.options).find((o) =>
+        o.value.toLowerCase().includes(String(ing.categoria || '').toLowerCase().slice(0, 5))
+      );
+      if (matchCat) catSel.value = matchCat.value;
+    }
+    updateGastoUnitPreview();
+  });
+
+  ['inputGastoCantidad', 'inputGastoUnidad', 'inputMonto'].forEach((id) => {
+    $(id).addEventListener('input', updateGastoUnitPreview);
+    $(id).addEventListener('change', updateGastoUnitPreview);
   });
 
   ['inputVentaProducto', 'inputVentaTarifa', 'inputVentaCantidad'].forEach((id) => {
@@ -470,6 +528,13 @@ function initForm() {
 
     setDeviceResponsable(responsable);
 
+    const noTicket = tipo === 'Gasto' ? $('inputNoTicket').value.trim() : '';
+    const tienda = tipo === 'Gasto' ? $('inputTienda').value.trim() : '';
+    const ingredienteId = tipo === 'Gasto' ? $('inputGastoIngrediente').value : '';
+    const rawQty = tipo === 'Gasto' ? parseFloat($('inputGastoCantidad').value) || 0 : 0;
+    const rawUnit = tipo === 'Gasto' ? $('inputGastoUnidad').value : '';
+    const normalized = normalizeCantidad(rawQty, rawUnit);
+
     const movId = generateId('MOV');
     const nuevoMovimiento = {
       id: movId,
@@ -483,6 +548,11 @@ function initForm() {
       responsable,
       estado,
       notas,
+      no_ticket: noTicket,
+      tienda,
+      ingrediente_id: ingredienteId,
+      cantidad: normalized.cantidad,
+      unidad: normalized.unidad,
     };
 
     const nuevasCuotas = [];
@@ -525,6 +595,8 @@ function initForm() {
       $('inputTipo').value = tipo;
       $('inputVentaCantidad').value = '1';
       $('ventaProductHelper').classList.toggle('hidden', tipo !== 'Venta');
+      $('gastoTicketHelper').classList.toggle('hidden', tipo !== 'Gasto');
+      updateGastoUnitPreview();
       $('inputResponsable').value = state.responsable;
       $('toggleMeses').checked = false;
       $('installmentsBody').classList.add('hidden');
@@ -915,8 +987,88 @@ async function toggleCuotaPagada(idCuota) {
   }
 }
 
+// ---------- Helpers Gastos, Tickets e Ingredientes ----------
+function normalizeCantidad(qty, unit) {
+  const n = Number(qty) || 0;
+  if (unit === 'kg') return { cantidad: Number((n * 1000).toFixed(2)), unidad: 'g' };
+  if (unit === 'L') return { cantidad: Number((n * 1000).toFixed(2)), unidad: 'ml' };
+  return { cantidad: n, unidad: unit || '' };
+}
+
+function populateGastoIngredienteSelect() {
+  const sel = $('inputGastoIngrediente');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML =
+    `<option value="">— Compra general / No aplica —</option>` +
+    state.ingredientes
+      .map(
+        (i) =>
+          `<option value="${escapeHtml(i.id)}">${escapeHtml(i.nombre)} (${escapeHtml(i.unidad_base)})</option>`
+      )
+      .join('');
+  if (prev) sel.value = prev;
+}
+
+function updateGastoUnitPreview() {
+  const el = $('gastoUnitPreview');
+  if (!el) return;
+  const monto = parseFloat($('inputMonto').value) || 0;
+  const rawQty = parseFloat($('inputGastoCantidad').value) || 0;
+  const rawUnit = $('inputGastoUnidad').value;
+  const { cantidad, unidad } = normalizeCantidad(rawQty, rawUnit);
+
+  if (monto > 0 && cantidad > 0) {
+    const unitCost = monto / cantidad;
+    el.textContent = `Costo unitario: $${unitCost.toFixed(4)} / ${unidad} (${cantidad} ${unidad})`;
+  } else {
+    el.textContent = 'Costo unitario: —';
+  }
+}
+
+function renderTicketsSummary() {
+  const tbody = $('ticketsSummaryBody');
+  if (!tbody) return;
+
+  const gastos = state.movimientos.filter(
+    (m) => m.tipo === 'Gasto' && (m.no_ticket || m.tienda)
+  );
+  const map = {};
+  gastos.forEach((m) => {
+    const ticket = m.no_ticket || 'S/N';
+    const tienda = m.tienda || 'Sin tienda';
+    const key = `${ticket}__${tienda}__${m.fecha}`;
+    if (!map[key]) {
+      map[key] = { ticket, tienda, fecha: m.fecha, articulos: 0, total: 0 };
+    }
+    map[key].articulos += 1;
+    map[key].total += Number(m.monto_total) || 0;
+  });
+
+  const rows = Object.values(map).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="muted">No hay gastos con número de ticket o tienda registrados.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map(
+      (r) => `
+      <tr>
+        <td><strong>${escapeHtml(r.ticket)}</strong></td>
+        <td>${escapeHtml(r.tienda)}</td>
+        <td>${escapeHtml(r.fecha)}</td>
+        <td>${r.articulos}</td>
+        <td><strong>${formatMoney(r.total)}</strong></td>
+      </tr>
+    `
+    )
+    .join('');
+}
+
 // ---------- Historial ----------
 function renderHistorial() {
+  renderTicketsSummary();
   const search = $('histSearch').value.trim().toLowerCase();
   const tipo = $('histTipo').value;
   const resp = $('histResponsable').value;
@@ -1200,7 +1352,222 @@ function applyVentaProductAutofill() {
     : '';
 }
 
-// ---------- Productos ----------
+// ---------- Ingredientes y Costo Promedio ----------
+function getIngredientStats(ingId) {
+  const ing = state.ingredientes.find((i) => String(i.id) === String(ingId));
+  if (!ing) return { gastoAcumulado: 0, cantidadTotal: 0, costoPromedio: 0, unidad: 'g' };
+
+  let gastoAcumulado = 0;
+  let cantidadTotal = 0;
+  state.movimientos.forEach((m) => {
+    if (m.tipo === 'Gasto' && String(m.ingrediente_id) === String(ingId)) {
+      gastoAcumulado += Number(m.monto_total) || 0;
+      const norm = normalizeCantidad(m.cantidad, m.unidad || ing.unidad_base);
+      cantidadTotal += norm.cantidad;
+    }
+  });
+
+  const costoPromedio =
+    cantidadTotal > 0
+      ? gastoAcumulado / cantidadTotal
+      : Number(ing.costo_unitario_manual) || 0;
+
+  return {
+    gastoAcumulado,
+    cantidadTotal,
+    costoPromedio,
+    unidad: ing.unidad_base || 'g',
+  };
+}
+
+function renderIngredientes() {
+  const tbody = $('ingredientesBody');
+  if (!tbody) return;
+
+  const q = ($('ingredienteSearch')?.value || '').trim().toLowerCase();
+  const list = state.ingredientes.filter((i) => {
+    if (!q) return true;
+    return `${i.nombre} ${i.categoria}`.toLowerCase().includes(q);
+  });
+
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="muted">No hay ingredientes registrados.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list
+    .map((ing) => {
+      const s = getIngredientStats(ing.id);
+      return `
+        <tr>
+          <td><strong>${escapeHtml(ing.nombre)}</strong></td>
+          <td>${escapeHtml(ing.categoria)}</td>
+          <td>${formatMoney(s.gastoAcumulado)}</td>
+          <td>${s.cantidadTotal.toFixed(2)}</td>
+          <td>${escapeHtml(s.unidad)}</td>
+          <td><strong>$${s.costoPromedio.toFixed(4)}</strong></td>
+          <td>
+            <button type="button" class="btn-outline btn-sm" data-edit-ing="${escapeHtml(ing.id)}">✎ Editar</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  tbody.querySelectorAll('[data-edit-ing]').forEach((btn) => {
+    btn.addEventListener('click', () => openIngredienteModal(btn.dataset.editIng));
+  });
+}
+
+function openIngredienteModal(ingId = null) {
+  const modal = $('ingredienteModal');
+  const isEdit = Boolean(ingId);
+  const ing = isEdit ? state.ingredientes.find((i) => String(i.id) === String(ingId)) : null;
+
+  $('ingModalTitle').textContent = isEdit ? 'Editar ingrediente' : 'Agregar ingrediente';
+  $('ingId').value = ing ? ing.id : '';
+  $('ingNombre').value = ing ? ing.nombre : '';
+  $('ingCategoria').value = ing ? ing.categoria || 'Ingredientes' : 'Ingredientes';
+  $('ingUnidad').value = ing ? ing.unidad_base || 'g' : 'g';
+  $('ingCostoManual').value = ing && ing.costo_unitario_manual > 0 ? ing.costo_unitario_manual : '';
+  $('btnDeleteIngrediente').classList.toggle('hidden', !isEdit);
+  modal.classList.remove('hidden');
+  $('ingNombre').focus();
+}
+
+function initIngredienteModal() {
+  const modal = $('ingredienteModal');
+  $('btnAddIngrediente').addEventListener('click', () => openIngredienteModal(null));
+  $('btnCloseIngModal').addEventListener('click', () => modal.classList.add('hidden'));
+  $('btnCancelIngrediente').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+  $('ingredienteSearch').addEventListener('input', renderIngredientes);
+
+  $('btnDeleteIngrediente').addEventListener('click', async () => {
+    const id = $('ingId').value;
+    if (!id || !confirm('¿Eliminar este ingrediente y quitarlo de las recetas?')) return;
+    try {
+      await postToSheet({ action: 'deleteIngrediente', id });
+      state.ingredientes = state.ingredientes.filter((i) => String(i.id) !== String(id));
+      state.recetas = state.recetas.filter((r) => String(r.id_ingrediente) !== String(id));
+      if (!state.scriptUrl) saveLocalData();
+      modal.classList.add('hidden');
+      renderAll();
+      showToast('Ingrediente eliminado.');
+    } catch (err) {
+      showToast(err.message || 'Error al eliminar ingrediente.');
+    }
+  });
+
+  $('ingredienteForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('ingId').value;
+    const nombre = $('ingNombre').value.trim();
+    if (!nombre) {
+      showToast('Escribe el nombre del ingrediente.');
+      return;
+    }
+
+    const ingrediente = {
+      id: id || generateId('ING'),
+      nombre,
+      categoria: $('ingCategoria').value,
+      unidad_base: $('ingUnidad').value,
+      costo_unitario_manual: parseFloat($('ingCostoManual').value) || 0,
+    };
+
+    try {
+      await postToSheet({ action: id ? 'updateIngrediente' : 'addIngrediente', ingrediente });
+      if (id) {
+        const idx = state.ingredientes.findIndex((i) => String(i.id) === String(id));
+        if (idx >= 0) state.ingredientes[idx] = ingrediente;
+      } else {
+        state.ingredientes.push(ingrediente);
+      }
+      if (!state.scriptUrl) saveLocalData();
+      modal.classList.add('hidden');
+      renderAll();
+      showToast(id ? 'Ingrediente actualizado.' : 'Ingrediente agregado.');
+    } catch (err) {
+      showToast(err.message || 'Error al guardar ingrediente.');
+    }
+  });
+}
+
+// ---------- Productos y Costeo de Receta ----------
+function getProductRecipeCost(prodId) {
+  return state.recetas
+    .filter((r) => String(r.id_producto) === String(prodId))
+    .reduce((sum, r) => {
+      const stats = getIngredientStats(r.id_ingrediente);
+      return sum + (Number(r.cantidad_receta) || 0) * stats.costoPromedio;
+    }, 0);
+}
+
+function renderRecipeEditor() {
+  const ingSel = $('recipeIngSelect');
+  ingSel.innerHTML = state.ingredientes
+    .map(
+      (i) =>
+        `<option value="${escapeHtml(i.id)}">${escapeHtml(i.nombre)} (${escapeHtml(i.unidad_base)})</option>`
+    )
+    .join('');
+
+  const listEl = $('recipeItemsList');
+  let totalCost = 0;
+
+  if (!state.draftRecipeItems.length) {
+    listEl.innerHTML = `<p class="muted small-note">Sin ingredientes asignados aún en esta receta.</p>`;
+  } else {
+    listEl.innerHTML = state.draftRecipeItems
+      .map((item, idx) => {
+        const ing = state.ingredientes.find((i) => String(i.id) === String(item.id_ingrediente));
+        const stats = getIngredientStats(item.id_ingrediente);
+        const subCost = (Number(item.cantidad_receta) || 0) * stats.costoPromedio;
+        totalCost += subCost;
+        return `
+          <div class="recipe-item-row">
+            <span>${escapeHtml(ing?.nombre || 'Ingrediente')} · <strong>${item.cantidad_receta} ${escapeHtml(stats.unidad)}</strong></span>
+            <span>
+              <strong>${formatMoney(subCost)}</strong>
+              <button type="button" data-remove-recipe-idx="${idx}" aria-label="Quitar">✕</button>
+            </span>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-remove-recipe-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.draftRecipeItems.splice(Number(btn.dataset.removeRecipeIdx), 1);
+        renderRecipeEditor();
+      });
+    });
+  }
+
+  $('recipeTotalCostBadge').textContent = `Costo: ${formatMoney(totalCost)}`;
+
+  const prices = [
+    { label: 'Cliente Indiv.', val: parseFloat($('prodClienteInd').value) || 0 },
+    { label: 'Cliente May.', val: parseFloat($('prodClienteMay').value) || 0 },
+    { label: 'Empresa Indiv.', val: parseFloat($('prodEmpresaInd').value) || 0 },
+    { label: 'Empresa May.', val: parseFloat($('prodEmpresaMay').value) || 0 },
+  ];
+
+  $('recipeMarginsBox').innerHTML = prices
+    .map((p) => {
+      if (p.val <= 0) {
+        return `<div class="margin-pill"><span>${p.label}</span><span>—</span></div>`;
+      }
+      const util = p.val - totalCost;
+      const pct = ((util / p.val) * 100).toFixed(1);
+      return `<div class="margin-pill"><span>${p.label}</span><strong style="color:${util >= 0 ? 'var(--venta)' : 'var(--gasto)'}">${formatMoney(util)} (${pct}%)</strong></div>`;
+    })
+    .join('');
+}
+
 function formatPriceOrDash(val) {
   const n = Number(val);
   return n > 0 ? formatMoney(n) : '—';
@@ -1222,12 +1589,22 @@ function renderProductos() {
   }
 
   grid.innerHTML = list
-    .map(
-      (p) => `
+    .map((p) => {
+      const cost = getProductRecipeCost(p.id);
+      const refPrice = Number(p.precio_cliente_individual) || 0;
+      const marginTxt =
+        refPrice > 0 && cost > 0
+          ? `Margen: ${(((refPrice - cost) / refPrice) * 100).toFixed(0)}%`
+          : 'Sin receta/precio';
+      return `
       <button type="button" class="product-card" data-product-id="${escapeHtml(p.id)}">
         <div class="product-card-header">
           <h3>${escapeHtml(p.nombre)}</h3>
           <span class="product-edit-hint">✎ Editar</span>
+        </div>
+        <div class="product-cost-bar">
+          <span>Costo prod.: ${formatMoney(cost)}</span>
+          <span>${marginTxt}</span>
         </div>
         <div class="product-prices">
           <div class="product-price-col">
@@ -1243,8 +1620,8 @@ function renderProductos() {
         </div>
         ${p.notas ? `<p class="product-notes">${escapeHtml(p.notas)}</p>` : ''}
       </button>
-    `
-    )
+    `;
+    })
     .join('');
 
   grid.querySelectorAll('[data-product-id]').forEach((card) => {
@@ -1269,6 +1646,12 @@ function openProductModal(productId = null) {
 
   $('btnStartDeleteProduct').classList.toggle('hidden', !isEdit);
   $('deleteConfirmBox').classList.add('hidden');
+  state.draftRecipeItems = prod
+    ? state.recetas
+        .filter((r) => String(r.id_producto) === String(prod.id))
+        .map((r) => ({ ...r }))
+    : [];
+  renderRecipeEditor();
   modal.classList.remove('hidden');
   $('prodNombre').focus();
 }
@@ -1284,6 +1667,32 @@ function initProductModal() {
   });
 
   $('productSearch').addEventListener('input', renderProductos);
+
+  $('btnAddRecipeItem').addEventListener('click', () => {
+    const ingId = $('recipeIngSelect').value;
+    const qty = parseFloat($('recipeIngQty').value);
+    if (!ingId || !qty || qty <= 0) {
+      showToast('Elige un ingrediente y una cantidad mayor a 0.');
+      return;
+    }
+    const existing = state.draftRecipeItems.find((i) => String(i.id_ingrediente) === String(ingId));
+    if (existing) {
+      existing.cantidad_receta = Number((Number(existing.cantidad_receta) + qty).toFixed(2));
+    } else {
+      state.draftRecipeItems.push({
+        id_receta: generateId('REC'),
+        id_producto: $('prodId').value || '',
+        id_ingrediente: ingId,
+        cantidad_receta: qty,
+      });
+    }
+    $('recipeIngQty').value = '';
+    renderRecipeEditor();
+  });
+
+  ['prodClienteInd', 'prodClienteMay', 'prodEmpresaInd', 'prodEmpresaMay'].forEach((id) => {
+    $(id).addEventListener('input', renderRecipeEditor);
+  });
 
   // Doble verificación de eliminación
   $('btnStartDeleteProduct').addEventListener('click', () => {
@@ -1345,18 +1754,33 @@ function initProductModal() {
       const action = id ? 'updateProducto' : 'addProducto';
       await postToSheet({ action, producto });
 
+      const recipeItems = state.draftRecipeItems.map((item) => ({
+        id_receta: item.id_receta || generateId('REC'),
+        id_producto: producto.id,
+        id_ingrediente: item.id_ingrediente,
+        cantidad_receta: Number(item.cantidad_receta) || 0,
+      }));
+      await postToSheet({
+        action: 'saveReceta',
+        id_producto: producto.id,
+        items: recipeItems,
+      });
+
       if (id) {
         const idx = state.productos.findIndex((p) => String(p.id) === String(id));
         if (idx >= 0) state.productos[idx] = producto;
       } else {
         state.productos.push(producto);
       }
+      state.recetas = state.recetas
+        .filter((r) => String(r.id_producto) !== String(producto.id))
+        .concat(recipeItems);
 
       if (!state.scriptUrl) saveLocalData();
       modal.classList.add('hidden');
       renderProductos();
       populateVentaProductSelect();
-      showToast(id ? 'Producto actualizado.' : 'Producto agregado.');
+      showToast(id ? 'Producto y receta actualizados.' : 'Producto agregado.');
     } catch (err) {
       showToast(err.message || 'Error al guardar el producto.');
     } finally {
@@ -1370,10 +1794,12 @@ function initProductModal() {
 function renderAll() {
   populateCatalogSelects();
   populateVentaProductSelect();
+  populateGastoIngredienteSelect();
   populateMonthFilter();
   populateChartYearFilter();
   renderUsersAdmin();
   renderProductos();
+  renderIngredientes();
   renderDashboard();
   renderMesesTab();
   renderHistorial();
@@ -1383,7 +1809,22 @@ document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initForm();
   initProductModal();
+  initIngredienteModal();
   initSettingsModal();
+
+  $('btnHistViewMovs').addEventListener('click', () => {
+    $('btnHistViewMovs').classList.add('active-view');
+    $('btnHistViewTickets').classList.remove('active-view');
+    $('histMovsCard').classList.remove('hidden');
+    $('histTicketsCard').classList.add('hidden');
+  });
+
+  $('btnHistViewTickets').addEventListener('click', () => {
+    $('btnHistViewTickets').classList.add('active-view');
+    $('btnHistViewMovs').classList.remove('active-view');
+    $('histTicketsCard').classList.remove('hidden');
+    $('histMovsCard').classList.add('hidden');
+  });
 
   $('dashMonthFilter').addEventListener('change', renderDashboard);
   $('chartYearFilter').addEventListener('change', renderMonthlyChart);

@@ -50,6 +50,9 @@
       <button type="button" class="tab-btn" data-tab="productos" role="tab" aria-selected="false">
         <span>🍰</span> Productos
       </button>
+      <button type="button" class="tab-btn" data-tab="ingredientes" role="tab" aria-selected="false">
+        <span>🧂</span> Ingredientes
+      </button>
       <button type="button" class="tab-btn" data-tab="dashboard" role="tab" aria-selected="false">
         <span>📊</span> Dashboard
       </button>
@@ -108,6 +111,41 @@
               </div>
             </div>
 
+            <!-- Detalle de Ticket e Ingrediente (solo para Gastos) -->
+            <div class="gasto-ticket-box hidden" id="gastoTicketHelper">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="inputNoTicket">No. de Ticket (opcional)</label>
+                  <input type="text" id="inputNoTicket" placeholder="Ej. 78986, S/N..." />
+                </div>
+                <div class="field">
+                  <label for="inputTienda">Tienda / Proveedor (opcional)</label>
+                  <input type="text" id="inputTienda" placeholder="Ej. Sam's Club, Teresita..." />
+                </div>
+                <div class="field field-full">
+                  <label for="inputGastoIngrediente">Ingrediente / Insumo (opcional — actualiza costo promedio)</label>
+                  <select id="inputGastoIngrediente">
+                    <option value="">— Compra general / No aplica —</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inputGastoCantidad">Cantidad comprada</label>
+                  <input type="number" id="inputGastoCantidad" step="0.01" min="0" placeholder="Ej. 1000" />
+                </div>
+                <div class="field">
+                  <label for="inputGastoUnidad">Unidad</label>
+                  <select id="inputGastoUnidad">
+                    <option value="g">g (gramos)</option>
+                    <option value="kg">kg (kilos → g)</option>
+                    <option value="ml">ml (mililitros)</option>
+                    <option value="L">L (litros → ml)</option>
+                    <option value="pza">pza (piezas)</option>
+                  </select>
+                </div>
+              </div>
+              <p class="muted small-note" id="gastoUnitPreview">Costo unitario: —</p>
+            </div>
+
             <div class="form-grid">
               <div class="field">
                 <label for="inputFecha">Fecha</label>
@@ -162,7 +200,42 @@
               </div>
 
               <div class="installments-body hidden" id="installmentsBody">
-                <div class="form-grid">
+                <!-- Detalle de Ticket e Ingrediente (solo para Gastos) -->
+            <div class="gasto-ticket-box hidden" id="gastoTicketHelper">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="inputNoTicket">No. de Ticket (opcional)</label>
+                  <input type="text" id="inputNoTicket" placeholder="Ej. 78986, S/N..." />
+                </div>
+                <div class="field">
+                  <label for="inputTienda">Tienda / Proveedor (opcional)</label>
+                  <input type="text" id="inputTienda" placeholder="Ej. Sam's Club, Teresita..." />
+                </div>
+                <div class="field field-full">
+                  <label for="inputGastoIngrediente">Ingrediente / Insumo (opcional — actualiza costo promedio)</label>
+                  <select id="inputGastoIngrediente">
+                    <option value="">— Compra general / No aplica —</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inputGastoCantidad">Cantidad comprada</label>
+                  <input type="number" id="inputGastoCantidad" step="0.01" min="0" placeholder="Ej. 1000" />
+                </div>
+                <div class="field">
+                  <label for="inputGastoUnidad">Unidad</label>
+                  <select id="inputGastoUnidad">
+                    <option value="g">g (gramos)</option>
+                    <option value="kg">kg (kilos → g)</option>
+                    <option value="ml">ml (mililitros)</option>
+                    <option value="L">L (litros → ml)</option>
+                    <option value="pza">pza (piezas)</option>
+                  </select>
+                </div>
+              </div>
+              <p class="muted small-note" id="gastoUnitPreview">Costo unitario: —</p>
+            </div>
+
+            <div class="form-grid">
                   <div class="field">
                     <label for="inputMeses">Número de meses</label>
                     <select id="inputMeses">
@@ -223,7 +296,42 @@
         </div>
       </section>
 
-      <!-- TAB 3: DASHBOARD -->
+      <!-- TAB 3: INGREDIENTES Y COSTO UNITARIO -->
+      <section id="tab-ingredientes" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Ingredientes y Costo Unitario</h2>
+            <p class="muted">Costo promedio calculado automáticamente desde tus compras registradas</p>
+          </div>
+          <button type="button" class="btn-primary" id="btnAddIngrediente">
+            ＋ Agregar ingrediente
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="products-toolbar">
+            <input type="search" id="ingredienteSearch" placeholder="Buscar ingrediente o empaque..." />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ingrediente / Insumo</th>
+                  <th>Categoría</th>
+                  <th>Gasto Acum.</th>
+                  <th>Cant. Total</th>
+                  <th>Unidad</th>
+                  <th>Costo Promedio</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody id="ingredientesBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: DASHBOARD -->
       <section id="tab-dashboard" class="tab-panel">
         <div class="panel-toolbar">
           <div>
@@ -335,16 +443,20 @@
         </div>
       </section>
 
-      <!-- TAB 4: HISTORIAL -->
+      <!-- TAB 6: HISTORIAL -->
       <section id="tab-historial" class="tab-panel">
         <div class="panel-toolbar">
           <div>
             <h2>Historial de Movimientos</h2>
-            <p class="muted">Consulta, filtra o actualiza el estado de cualquier registro</p>
+            <p class="muted">Consulta movimientos individuales o el resumen por ticket</p>
+          </div>
+          <div class="view-switch">
+            <button type="button" class="btn-secondary btn-sm active-view" id="btnHistViewMovs">Por movimiento</button>
+            <button type="button" class="btn-outline btn-sm" id="btnHistViewTickets">Por ticket</button>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="histMovsCard">
           <div class="filters-bar">
             <input type="search" id="histSearch" placeholder="Buscar concepto o nota..." />
             <select id="histTipo">
@@ -379,6 +491,27 @@
                 </tr>
               </thead>
               <tbody id="historialBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card hidden" id="histTicketsCard">
+          <div class="card-header">
+            <h3>Gastos Totales por Ticket</h3>
+            <p class="muted">Agrupado por número de ticket y tienda</p>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>No. Ticket</th>
+                  <th>Tienda</th>
+                  <th>Fecha</th>
+                  <th>Artículos</th>
+                  <th>Total Ticket</th>
+                </tr>
+              </thead>
+              <tbody id="ticketsSummaryBody"></tbody>
             </table>
           </div>
         </div>
@@ -445,6 +578,21 @@
           <input type="text" id="prodNotas" placeholder="Ej. Mínimo mayoreo 10 piezas..." />
         </div>
 
+        <!-- Receta y Costeo de Producción -->
+        <div class="recipe-section" id="productRecipeSection">
+          <div class="recipe-header">
+            <h4>Receta y Costeo de Producción</h4>
+            <strong id="recipeTotalCostBadge">Costo: $0.00</strong>
+          </div>
+          <div class="recipe-add-row">
+            <select id="recipeIngSelect"></select>
+            <input type="number" id="recipeIngQty" step="0.01" min="0.01" placeholder="Cant." />
+            <button type="button" class="btn-secondary btn-sm" id="btnAddRecipeItem">＋</button>
+          </div>
+          <div id="recipeItemsList" class="recipe-items-list"></div>
+          <div id="recipeMarginsBox" class="recipe-margins-box"></div>
+        </div>
+
         <div class="modal-actions modal-actions-between">
           <button type="button" class="btn-danger-outline hidden" id="btnStartDeleteProduct">
             🗑 Eliminar producto
@@ -464,6 +612,55 @@
           <div class="delete-confirm-actions">
             <button type="button" class="btn-outline btn-sm" id="btnCancelDelete">No, conservar</button>
             <button type="button" class="btn-danger btn-sm" id="btnConfirmDelete">Sí, eliminar definitivamente</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Ingrediente (Agregar / Editar / Eliminar) -->
+  <div class="modal-backdrop hidden" id="ingredienteModal" role="dialog" aria-modal="true" aria-labelledby="ingModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="ingModalTitle">Agregar ingrediente</h2>
+        <button type="button" class="btn-icon" id="btnCloseIngModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="ingredienteForm" novalidate>
+        <input type="hidden" id="ingId" />
+        <div class="field">
+          <label for="ingNombre">Nombre del ingrediente o empaque</label>
+          <input type="text" id="ingNombre" placeholder="Ej. Flor de Jamaica" required />
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="ingCategoria">Categoría</label>
+            <select id="ingCategoria">
+              <option value="Ingredientes">Ingredientes</option>
+              <option value="Empaques">Empaques</option>
+              <option value="Insumos">Insumos</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ingUnidad">Unidad base</label>
+            <select id="ingUnidad">
+              <option value="g">g (gramos)</option>
+              <option value="ml">ml (mililitros)</option>
+              <option value="pza">pza (piezas)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="ingCostoManual">Costo unitario manual (opcional, si aún no hay compras)</label>
+          <div class="input-currency">
+            <span>$</span>
+            <input type="number" id="ingCostoManual" step="0.0001" min="0" placeholder="0.0000" />
+          </div>
+        </div>
+        <div class="modal-actions modal-actions-between">
+          <button type="button" class="btn-danger-outline hidden" id="btnDeleteIngrediente">🗑 Eliminar</button>
+          <div class="modal-actions-right">
+            <button type="button" class="btn-outline" id="btnCancelIngrediente">Cancelar</button>
+            <button type="submit" class="btn-primary">Guardar</button>
           </div>
         </div>
       </form>

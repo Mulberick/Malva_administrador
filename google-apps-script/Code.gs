@@ -18,6 +18,8 @@ const SHEETS = {
   PAGOS_MESES: 'Pagos_Meses',
   CATALOGOS: 'Catalogos',
   PRODUCTOS: 'Productos',
+  INGREDIENTES: 'Ingredientes',
+  RECETAS: 'Recetas',
 };
 
 function isAuthorized(pin) {
@@ -28,7 +30,7 @@ function isAuthorized(pin) {
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  ensureSheet(ss, SHEETS.MOVIMIENTOS, [
+  const movSheet = ensureSheet(ss, SHEETS.MOVIMIENTOS, [
     'id',
     'fecha',
     'tipo',
@@ -40,7 +42,13 @@ function setup() {
     'responsable',
     'estado',
     'notas',
+    'no_ticket',
+    'tienda',
+    'ingrediente_id',
+    'cantidad',
+    'unidad',
   ]);
+  ensureMovimientosExtraColumns(movSheet);
 
   ensureSheet(ss, SHEETS.PAGOS_MESES, [
     'id_cuota',
@@ -75,6 +83,66 @@ function setup() {
   }
 
   ensureProductosSheet(ss);
+  ensureIngredientesSheet(ss);
+  ensureRecetasSheet(ss);
+}
+
+function ensureMovimientosExtraColumns(movSheet) {
+  if (!movSheet) return;
+  const extraHeaders = ['no_ticket', 'tienda', 'ingrediente_id', 'cantidad', 'unidad'];
+  const lastCol = movSheet.getLastColumn();
+  if (lastCol < 16) {
+    const range = movSheet.getRange(1, 12, 1, extraHeaders.length);
+    range.setValues([extraHeaders]);
+    range.setBackground('#4D1D20');
+    range.setFontColor('#FFFDF9');
+    range.setFontWeight('bold');
+  }
+}
+
+function ensureIngredientesSheet(ss) {
+  const ingSheet = ensureSheet(ss, SHEETS.INGREDIENTES, [
+    'id',
+    'nombre',
+    'categoria',
+    'unidad_base',
+    'costo_unitario_manual',
+  ]);
+  if (ingSheet.getLastRow() <= 1) {
+    const defaults = [
+      ['ING-1', 'Flor de Jamaica', 'Ingredientes', 'g', 0],
+      ['ING-2', 'Queso Crema', 'Ingredientes', 'g', 0],
+      ['ING-3', 'Leche Condensada', 'Ingredientes', 'g', 0],
+      ['ING-4', 'Leche Evaporada', 'Ingredientes', 'ml', 0],
+      ['ING-5', 'Galleta María / Molida', 'Ingredientes', 'g', 0],
+      ['ING-6', 'Mantequilla', 'Ingredientes', 'g', 0],
+      ['ING-7', 'Azúcar', 'Ingredientes', 'g', 0],
+      ['ING-8', 'Grenetina / Fécula de Maíz', 'Ingredientes', 'g', 0],
+      ['ING-9', 'Zanahoria', 'Ingredientes', 'g', 0],
+      ['ING-10', 'Harina de Trigo', 'Ingredientes', 'g', 0],
+      ['ING-11', 'Huevo', 'Ingredientes', 'pza', 0],
+      ['ING-12', 'Aceite Vegetal', 'Ingredientes', 'ml', 0],
+      ['ING-13', 'Canela Molida', 'Ingredientes', 'g', 0],
+      ['ING-14', 'Polvo para Hornear / Bicarbonato', 'Ingredientes', 'g', 0],
+      ['ING-15', 'Nuez / Pasas', 'Ingredientes', 'g', 0],
+      ['ING-16', 'Base / Molde Pay Individual', 'Empaques', 'pza', 0],
+      ['ING-17', 'Base / Molde Pay Grande', 'Empaques', 'pza', 0],
+      ['ING-18', 'Domo / Caja Pastel Individual', 'Empaques', 'pza', 0],
+      ['ING-19', 'Domo / Caja Pastel Grande', 'Empaques', 'pza', 0],
+      ['ING-20', 'Etiquetas / Cucharas / Servilletas', 'Insumos', 'pza', 0],
+    ];
+    ingSheet.getRange(2, 1, defaults.length, 5).setValues(defaults);
+  }
+  return ingSheet;
+}
+
+function ensureRecetasSheet(ss) {
+  return ensureSheet(ss, SHEETS.RECETAS, [
+    'id_receta',
+    'id_producto',
+    'id_ingrediente',
+    'cantidad_receta',
+  ]);
 }
 
 function ensureProductosSheet(ss) {
@@ -126,7 +194,10 @@ function doGet(e) {
     const action = (e && e.parameter && e.parameter.action) || 'getAll';
     if (action === 'getAll') {
       const ss = SpreadsheetApp.getActiveSpreadsheet();
+      ensureMovimientosExtraColumns(ss.getSheetByName(SHEETS.MOVIMIENTOS));
       ensureProductosSheet(ss);
+      ensureIngredientesSheet(ss);
+      ensureRecetasSheet(ss);
       return jsonResponse({
         ok: true,
         movimientos: readTable(SHEETS.MOVIMIENTOS),
@@ -135,6 +206,8 @@ function doGet(e) {
           pagada: r.pagada === true || r.pagada === 'TRUE' || r.pagada === 'Sí',
         })),
         productos: readTable(SHEETS.PRODUCTOS),
+        ingredientes: readTable(SHEETS.INGREDIENTES),
+        recetas: readTable(SHEETS.RECETAS),
         catalogos: readCatalogos(),
       });
     }
@@ -155,6 +228,7 @@ function doPost(e) {
     if (body.action === 'addMovimiento') {
       const mov = body.movimiento;
       const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+      ensureMovimientosExtraColumns(movSheet);
       movSheet.appendRow([
         mov.id,
         mov.fecha,
@@ -167,6 +241,11 @@ function doPost(e) {
         mov.responsable,
         mov.estado,
         mov.notas || '',
+        mov.no_ticket || '',
+        mov.tienda || '',
+        mov.ingrediente_id || '',
+        mov.cantidad || 0,
+        mov.unidad || '',
       ]);
 
       if (Array.isArray(body.cuotas) && body.cuotas.length > 0) {
@@ -269,6 +348,60 @@ function doPost(e) {
       if (list.length > 0) {
         catSheet.getRange(2, 3, list.length, 1).setValues(list.map((name) => [name]));
       }
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'addIngrediente') {
+      const ing = body.ingrediente;
+      ensureIngredientesSheet(ss).appendRow([
+        ing.id,
+        ing.nombre,
+        ing.categoria || 'Ingredientes',
+        ing.unidad_base || 'g',
+        ing.costo_unitario_manual || 0,
+      ]);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'updateIngrediente') {
+      const ing = body.ingrediente;
+      const sheet = ensureIngredientesSheet(ss);
+      const data = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(ing.id)) {
+          sheet.getRange(i + 1, 1, 1, 5).setValues([
+            [
+              ing.id,
+              ing.nombre,
+              ing.categoria || 'Ingredientes',
+              ing.unidad_base || 'g',
+              ing.costo_unitario_manual || 0,
+            ],
+          ]);
+          break;
+        }
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'deleteIngrediente') {
+      deleteRowsByColumn(ensureIngredientesSheet(ss), 0, body.id);
+      deleteRowsByColumn(ensureRecetasSheet(ss), 2, body.id);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'saveReceta') {
+      const recSheet = ensureRecetasSheet(ss);
+      deleteRowsByColumn(recSheet, 1, body.id_producto);
+      const items = Array.isArray(body.items) ? body.items : [];
+      items.forEach((item) => {
+        recSheet.appendRow([
+          item.id_receta,
+          body.id_producto,
+          item.id_ingrediente,
+          item.cantidad_receta || 0,
+        ]);
+      });
       return jsonResponse({ ok: true });
     }
 
