@@ -99,7 +99,7 @@ const state = {
     routeLine: null,
     origin: null,
     dest: null,
-    pinMode: 'dest',
+    pinMode: 'origin',
     distanceKm: 0,
     isStreetRoute: false,
   },
@@ -2067,19 +2067,22 @@ function initDeliveryMap() {
       savedOrigin = null;
     }
     const start = savedOrigin || { lat: 24.8091, lng: -107.3940 }; // Culiacán, Sinaloa
-    const map = L.map('deliveryMap').setView([start.lat, start.lng], 12);
+    const map = L.map('deliveryMap').setView([start.lat, start.lng], 14);
     const isLocalFile = window.location.protocol === 'file:';
     const tileUrl = isLocalFile
-      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+      ? 'https://tile.openstreetmap.de/{z}/{x}/{y}.png'
       : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
     L.tileLayer(tileUrl, {
-      attribution: isLocalFile ? 'Tiles &copy; Esri' : '&copy; OpenStreetMap',
+      attribution: '&copy; OpenStreetMap',
       maxZoom: 19,
     }).addTo(map);
 
     map.on('click', (e) => {
       if (state.delivery.pinMode === 'origin') {
         setOriginPoint(e.latlng.lat, e.latlng.lng, false);
+        state.delivery.pinMode = 'dest';
+        $('btnPinDestino').classList.add('active-view');
+        $('btnPinOrigen').classList.remove('active-view');
       } else {
         setDestPoint(e.latlng.lat, e.latlng.lng);
       }
@@ -2087,6 +2090,22 @@ function initDeliveryMap() {
 
     state.delivery.map = map;
     setOriginPoint(start.lat, start.lng, false);
+
+    // Detectar GPS automáticamente al iniciar el mapa
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setOriginPoint(pos.coords.latitude, pos.coords.longitude, true);
+          state.delivery.pinMode = 'dest';
+          $('btnPinDestino').classList.add('active-view');
+          $('btnPinOrigen').classList.remove('active-view');
+        },
+        () => {
+          // Mantiene origen guardado o Culiacán si no se autoriza GPS
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
   }
 
   setTimeout(() => state.delivery.map?.invalidateSize(), 150);
@@ -2108,7 +2127,7 @@ function setOriginPoint(lat, lng, center = false) {
       .addTo(map)
       .bindPopup('Origen (Inicio)');
   }
-  if (center) map.setView([lat, lng], 13);
+  if (center) map.setView([lat, lng], 15);
   if (state.delivery.dest) calculateDeliveryDistance();
 }
 
