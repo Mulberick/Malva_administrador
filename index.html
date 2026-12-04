@@ -225,6 +225,14 @@
 
             <!-- Detalle de Ticket e Ingrediente (solo para Gastos) -->
             <div class="gasto-ticket-box hidden" id="gastoTicketHelper">
+              <div class="venta-mode-bar">
+                <span class="gasto-mode-title">Gasto rápido</span>
+                <label class="switch-label switch-compact">
+                  <input type="checkbox" id="toggleGastoTicketMulti" />
+                  <span>🧾 Ticket con varios artículos</span>
+                </label>
+              </div>
+
               <div class="form-grid">
                 <div class="field">
                   <label for="inputNoTicket">No. de Ticket (opcional)</label>
@@ -236,6 +244,9 @@
                   <input type="text" id="inputTienda" list="tiendaOptions" placeholder="Ej. Sam's Club, Teresita..." autocomplete="off" />
                   <datalist id="tiendaOptions"></datalist>
                 </div>
+              </div>
+
+              <div class="form-grid" id="gastoSimpleRow">
                 <div class="field field-full">
                   <label for="inputGastoIngrediente">Ingrediente / Insumo (opcional — actualiza costo promedio)</label>
                   <select id="inputGastoIngrediente">
@@ -258,8 +269,62 @@
                     <option value="pza">pza</option>
                   </select>
                 </div>
+                <p class="muted small-note field-full" id="gastoUnitPreview">Costo unitario: —</p>
               </div>
-              <p class="muted small-note" id="gastoUnitPreview">Costo unitario: —</p>
+
+              <!-- Panel Ticket con varios artículos -->
+              <div class="pedido-entrega-panel hidden" id="gastoMultiPanel">
+                <div class="pedido-subblock">
+                  <h4>Artículos del ticket</h4>
+                  <div class="form-grid">
+                    <div class="field field-full">
+                      <label for="gtIngrediente">Ingrediente / Insumo (opcional)</label>
+                      <select id="gtIngrediente">
+                        <option value="">— Compra general / No aplica —</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="gtConcepto">Concepto</label>
+                      <input type="text" id="gtConcepto" placeholder="Ej. Queso crema, Domos..." />
+                    </div>
+                    <div class="field">
+                      <label for="gtCategoria">Categoría</label>
+                      <select id="gtCategoria"></select>
+                    </div>
+                    <div class="field">
+                      <label for="gtCantidad">Cantidad</label>
+                      <input type="number" id="gtCantidad" step="0.01" min="0" placeholder="0" />
+                    </div>
+                    <div class="field">
+                      <label for="gtUnidad">Unidad</label>
+                      <select id="gtUnidad">
+                        <option value="g">g</option>
+                        <option value="kg">kg</option>
+                        <option value="oz">oz</option>
+                        <option value="lb">lb</option>
+                        <option value="ml">ml</option>
+                        <option value="L">L</option>
+                        <option value="pza">pza</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="gtMonto">Costo ($)</label>
+                      <div class="input-currency">
+                        <span>$</span>
+                        <input type="number" id="gtMonto" step="0.01" min="0.01" placeholder="0.00" />
+                      </div>
+                    </div>
+                    <div class="field gt-add-btn-wrap">
+                      <button type="button" class="btn-primary btn-sm" id="btnAddGtItem">＋ Agregar al ticket</button>
+                    </div>
+                  </div>
+                  <div id="gtItemsList" class="recipe-items-list" style="margin-top: 10px;"></div>
+                </div>
+                <div class="pedido-total-bar" id="gtTotalBar">
+                  <span>Total del ticket (0 art.):</span>
+                  <strong>$0.00</strong>
+                </div>
+              </div>
             </div>
 
             <div class="form-grid">
@@ -318,6 +383,14 @@
               <div class="installments-body hidden" id="installmentsBody">
                 <!-- Detalle de Ticket e Ingrediente (solo para Gastos) -->
             <div class="gasto-ticket-box hidden" id="gastoTicketHelper">
+              <div class="venta-mode-bar">
+                <span class="gasto-mode-title">Gasto rápido</span>
+                <label class="switch-label switch-compact">
+                  <input type="checkbox" id="toggleGastoTicketMulti" />
+                  <span>🧾 Ticket con varios artículos</span>
+                </label>
+              </div>
+
               <div class="form-grid">
                 <div class="field">
                   <label for="inputNoTicket">No. de Ticket (opcional)</label>
@@ -329,6 +402,9 @@
                   <input type="text" id="inputTienda" list="tiendaOptions" placeholder="Ej. Sam's Club, Teresita..." autocomplete="off" />
                   <datalist id="tiendaOptions"></datalist>
                 </div>
+              </div>
+
+              <div class="form-grid" id="gastoSimpleRow">
                 <div class="field field-full">
                   <label for="inputGastoIngrediente">Ingrediente / Insumo (opcional — actualiza costo promedio)</label>
                   <select id="inputGastoIngrediente">
@@ -351,8 +427,62 @@
                     <option value="pza">pza</option>
                   </select>
                 </div>
+                <p class="muted small-note field-full" id="gastoUnitPreview">Costo unitario: —</p>
               </div>
-              <p class="muted small-note" id="gastoUnitPreview">Costo unitario: —</p>
+
+              <!-- Panel Ticket con varios artículos -->
+              <div class="pedido-entrega-panel hidden" id="gastoMultiPanel">
+                <div class="pedido-subblock">
+                  <h4>Artículos del ticket</h4>
+                  <div class="form-grid">
+                    <div class="field field-full">
+                      <label for="gtIngrediente">Ingrediente / Insumo (opcional)</label>
+                      <select id="gtIngrediente">
+                        <option value="">— Compra general / No aplica —</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="gtConcepto">Concepto</label>
+                      <input type="text" id="gtConcepto" placeholder="Ej. Queso crema, Domos..." />
+                    </div>
+                    <div class="field">
+                      <label for="gtCategoria">Categoría</label>
+                      <select id="gtCategoria"></select>
+                    </div>
+                    <div class="field">
+                      <label for="gtCantidad">Cantidad</label>
+                      <input type="number" id="gtCantidad" step="0.01" min="0" placeholder="0" />
+                    </div>
+                    <div class="field">
+                      <label for="gtUnidad">Unidad</label>
+                      <select id="gtUnidad">
+                        <option value="g">g</option>
+                        <option value="kg">kg</option>
+                        <option value="oz">oz</option>
+                        <option value="lb">lb</option>
+                        <option value="ml">ml</option>
+                        <option value="L">L</option>
+                        <option value="pza">pza</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="gtMonto">Costo ($)</label>
+                      <div class="input-currency">
+                        <span>$</span>
+                        <input type="number" id="gtMonto" step="0.01" min="0.01" placeholder="0.00" />
+                      </div>
+                    </div>
+                    <div class="field gt-add-btn-wrap">
+                      <button type="button" class="btn-primary btn-sm" id="btnAddGtItem">＋ Agregar al ticket</button>
+                    </div>
+                  </div>
+                  <div id="gtItemsList" class="recipe-items-list" style="margin-top: 10px;"></div>
+                </div>
+                <div class="pedido-total-bar" id="gtTotalBar">
+                  <span>Total del ticket (0 art.):</span>
+                  <strong>$0.00</strong>
+                </div>
+              </div>
             </div>
 
             <div class="form-grid">

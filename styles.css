@@ -1628,6 +1628,18 @@ select:focus {
   letter-spacing: 0.04em;
 }
 
+.gasto-mode-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--gasto);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gt-add-btn-wrap {
+  justify-content: flex-end;
+}
+
 .switch-compact {
   font-size: 0.85rem;
 }

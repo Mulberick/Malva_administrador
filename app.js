@@ -93,6 +93,7 @@ const state = {
   entregas: [],
   draftRecipeItems: [],
   pedidoItems: [],
+  gastoTicketItems: [],
   activeTicket: null,
   editTicketDraft: null,
   delivery: {
@@ -527,6 +528,7 @@ function initForm() {
   });
 
   initPedidoEntregaControls();
+  initGastoTicketMultiControls();
 
   $('inputGastoIngrediente').addEventListener('change', () => {
     const ingId = $('inputGastoIngrediente').value;
@@ -601,6 +603,12 @@ function initForm() {
 
     if (isPedidoMode) {
       await submitPedidoEntrega({ fecha, metodoPago, meses, responsable, estado, notas });
+      return;
+    }
+
+    const isGastoMulti = tipo === 'Gasto' && $('toggleGastoTicketMulti')?.checked;
+    if (isGastoMulti) {
+      await submitGastoTicketMulti({ fecha, metodoPago, meses, responsable, estado, notas });
       return;
     }
 
@@ -1786,10 +1794,7 @@ function normalizeCantidad(qty, unit, baseUnit = '') {
 }
 
 function populateGastoIngredienteSelect() {
-  const sel = $('inputGastoIngrediente');
-  if (!sel) return;
-  const prev = sel.value;
-  sel.innerHTML =
+  const html =
     `<option value="">— Compra general / No aplica —</option>` +
     state.ingredientes
       .map(
@@ -1797,7 +1802,20 @@ function populateGastoIngredienteSelect() {
           `<option value="${escapeHtml(i.id)}">${escapeHtml(i.nombre)} (${escapeHtml(i.unidad_base)})</option>`
       )
       .join('');
-  if (prev) sel.value = prev;
+  [$('inputGastoIngrediente'), $('gtIngrediente')].forEach((sel) => {
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = html;
+    if (prev) sel.value = prev;
+  });
+  const gtCat = $('gtCategoria');
+  if (gtCat) {
+    const prevCat = gtCat.value;
+    gtCat.innerHTML = (state.catalogos.categoriasGasto || [])
+      .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+      .join('');
+    if (prevCat) gtCat.value = prevCat;
+  }
 }
 
 function populateTicketAndTiendaOptions() {
@@ -2858,6 +2876,184 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
     showToast(`Pedido ${pedidoId} guardado (${movs.length} registro(s)).`);
   } catch (err) {
     showToast(err.message || 'Error al guardar el pedido.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Guardar movimiento';
+  }
+}
+
+// ---------- Gasto con Ticket Múltiple ----------
+function setGastoMultiUI(active) {
+  $('gastoSimpleRow').classList.toggle('hidden', active);
+  $('gastoMultiPanel').classList.toggle('hidden', !active);
+  ['fieldMontoSimple', 'fieldConceptoSimple', 'fieldCategoriaSimple'].forEach((id) => {
+    $(id).classList.toggle('hidden', active);
+  });
+  if (active) renderGastoTicketItems();
+}
+
+function initGastoTicketMultiControls() {
+  $('toggleGastoTicketMulti').addEventListener('change', (e) => {
+    setGastoMultiUI(e.target.checked);
+  });
+
+  $('btnTipoGasto').addEventListener('click', () => {
+    setGastoMultiUI($('toggleGastoTicketMulti').checked);
+  });
+
+  $('gtIngrediente').addEventListener('change', () => {
+    const ingId = $('gtIngrediente').value;
+    const ing = state.ingredientes.find((i) => String(i.id) === String(ingId));
+    if (ing) {
+      $('gtUnidad').value = ing.unidad_base || 'g';
+      if (!$('gtConcepto').value.trim()) $('gtConcepto').value = ing.nombre;
+      const catSel = $('gtCategoria');
+      const matchCat = Array.from(catSel.options).find((o) =>
+        o.value.toLowerCase().includes(String(ing.categoria || '').toLowerCase().slice(0, 5))
+      );
+      if (matchCat) catSel.value = matchCat.value;
+    }
+  });
+
+  $('btnAddGtItem').addEventListener('click', () => {
+    const concepto = $('gtConcepto').value.trim();
+    const monto = parseFloat($('gtMonto').value);
+    if (!concepto || !monto || monto <= 0) {
+      showToast('Escribe el concepto y un costo mayor a 0.');
+      return;
+    }
+    const ingId = $('gtIngrediente').value;
+    const ingObj = state.ingredientes.find((i) => String(i.id) === String(ingId));
+    const rawQty = parseFloat($('gtCantidad').value) || 0;
+    const rawUnit = $('gtUnidad').value;
+    const normalized = normalizeCantidad(rawQty, rawUnit, ingObj?.unidad_base || '');
+
+    state.gastoTicketItems.push({
+      concepto,
+      categoria: $('gtCategoria').value,
+      ingrediente_id: ingId,
+      cantidad: normalized.cantidad,
+      unidad: normalized.unidad,
+      monto_total: Number(monto.toFixed(2)),
+    });
+
+    $('gtIngrediente').value = '';
+    $('gtConcepto').value = '';
+    $('gtCantidad').value = '';
+    $('gtMonto').value = '';
+    renderGastoTicketItems();
+    $('gtConcepto').focus();
+  });
+}
+
+function renderGastoTicketItems() {
+  const listEl = $('gtItemsList');
+  if (!state.gastoTicketItems.length) {
+    listEl.innerHTML = `<p class="muted small-note">Agrega los artículos del ticket.</p>`;
+  } else {
+    listEl.innerHTML = state.gastoTicketItems
+      .map((item, idx) => {
+        const qtyStr = item.cantidad > 0 ? ` · ${Number(item.cantidad.toFixed(2))} ${escapeHtml(item.unidad)}` : '';
+        return `
+          <div class="recipe-item-row">
+            <span><strong>${escapeHtml(item.concepto)}</strong> <small class="muted">(${escapeHtml(item.categoria)}${qtyStr})</small></span>
+            <span>
+              <strong>${formatMoney(item.monto_total)}</strong>
+              <button type="button" data-remove-gt-idx="${idx}" aria-label="Quitar">✕</button>
+            </span>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-remove-gt-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.gastoTicketItems.splice(Number(btn.dataset.removeGtIdx), 1);
+        renderGastoTicketItems();
+      });
+    });
+  }
+
+  const total = state.gastoTicketItems.reduce((s, i) => s + i.monto_total, 0);
+  $('gtTotalBar').innerHTML = `
+    <span>Total del ticket (${state.gastoTicketItems.length} art.):</span>
+    <strong>${formatMoney(total)}</strong>
+  `;
+}
+
+async function submitGastoTicketMulti({ fecha, metodoPago, meses, responsable, estado, notas }) {
+  if (!state.gastoTicketItems.length) {
+    showToast('Agrega al menos un artículo al ticket.');
+    return;
+  }
+
+  setDeviceResponsable(responsable);
+  const noTicket = $('inputNoTicket').value.trim() || 'S/N';
+  const tienda = $('inputTienda').value.trim();
+  const movs = [];
+  const cuotas = [];
+
+  state.gastoTicketItems.forEach((item) => {
+    const movId = nextSequentialId('MOV', [...state.movimientos, ...movs], 'id');
+    movs.push({
+      id: movId,
+      fecha,
+      tipo: 'Gasto',
+      concepto: item.concepto,
+      categoria: item.categoria,
+      monto_total: item.monto_total,
+      metodo_pago: metodoPago,
+      meses,
+      responsable,
+      estado,
+      notas,
+      no_ticket: noTicket,
+      tienda,
+      ingrediente_id: item.ingrediente_id,
+      cantidad: item.cantidad,
+      unidad: item.unidad,
+    });
+
+    if (meses > 1) {
+      const cuotaBase = Math.floor((item.monto_total / meses) * 100) / 100;
+      const resto = Number((item.monto_total - cuotaBase * meses).toFixed(2));
+      for (let i = 0; i < meses; i++) {
+        cuotas.push({
+          id_cuota: nextSequentialId('CUO', [...state.pagosMeses, ...cuotas], 'id_cuota'),
+          id_movimiento: movId,
+          tipo: 'Gasto',
+          concepto: item.concepto,
+          responsable,
+          numero_cuota: `${i + 1} de ${meses}`,
+          fecha_cobro: addMonthsISO(fecha, i),
+          monto_cuota: i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase,
+          pagada: i === 0 && estado === 'Pagado',
+        });
+      }
+    }
+  });
+
+  const btn = $('btnSubmitMovimiento');
+  btn.disabled = true;
+  btn.textContent = 'Guardando ticket...';
+
+  try {
+    await postToSheet({ action: 'addMovimientosBatch', movimientos: movs, cuotas });
+    state.movimientos.unshift(...movs.reverse());
+    state.pagosMeses.push(...cuotas);
+    if (!state.scriptUrl) saveLocalData();
+
+    state.gastoTicketItems = [];
+    $('inputNoTicket').value = '';
+    $('inputTienda').value = '';
+    $('inputNotas').value = '';
+    $('toggleMeses').checked = false;
+    $('installmentsBody').classList.add('hidden');
+    renderGastoTicketItems();
+    renderAll();
+    showToast(`Ticket #${noTicket} guardado (${movs.length} artículo(s)).`);
+  } catch (err) {
+    showToast(err.message || 'Error al guardar el ticket.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Guardar movimiento';
