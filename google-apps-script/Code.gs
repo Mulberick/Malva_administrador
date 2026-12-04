@@ -1060,6 +1060,78 @@ function doPost(e) {
       return jsonResponse({ ok: true });
     }
 
+    if (body.action === 'deleteTicket') {
+      const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
+      const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+      const cuotasSheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
+      ids.forEach((id) => {
+        deleteRowsByColumn(movSheet, 0, id);
+        deleteRowsByColumn(cuotasSheet, 1, id);
+      });
+      if (body.no_ticket) {
+        deleteRowsByColumn(ss.getSheetByName(SHEETS.ENTREGAS), 1, body.no_ticket);
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'updateTicket') {
+      const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+      ensureMovimientosExtraColumns(movSheet);
+      const cuotasSheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
+      const deletedIds = Array.isArray(body.deletedIds) ? body.deletedIds.map(String) : [];
+      deletedIds.forEach((id) => {
+        deleteRowsByColumn(movSheet, 0, id);
+        deleteRowsByColumn(cuotasSheet, 1, id);
+      });
+
+      const updatedMovs = Array.isArray(body.updatedMovs) ? body.updatedMovs : [];
+      if (updatedMovs.length > 0) {
+        const data = movSheet.getDataRange().getValues();
+        const rowById = {};
+        for (let i = 1; i < data.length; i++) {
+          rowById[String(data[i][0])] = i + 1;
+        }
+        updatedMovs.forEach((mov) => {
+          const rowNum = rowById[String(mov.id)];
+          if (rowNum) {
+            movSheet.getRange(rowNum, 1, 1, 16).setValues([
+              [
+                mov.id,
+                mov.fecha,
+                mov.tipo,
+                mov.concepto,
+                mov.categoria,
+                mov.monto_total,
+                mov.metodo_pago,
+                mov.meses,
+                mov.responsable,
+                mov.estado,
+                mov.notas || '',
+                mov.no_ticket || '',
+                mov.tienda || '',
+                mov.ingrediente_id || '',
+                mov.cantidad || 0,
+                mov.unidad || '',
+              ],
+            ]);
+          }
+        });
+      }
+
+      if (body.oldTicket && body.newTicket && body.oldTicket !== body.newTicket) {
+        const entSheet = ss.getSheetByName(SHEETS.ENTREGAS);
+        if (entSheet && entSheet.getLastRow() > 1) {
+          const eData = entSheet.getDataRange().getValues();
+          for (let i = 1; i < eData.length; i++) {
+            if (String(eData[i][1]) === String(body.oldTicket)) {
+              entSheet.getRange(i + 1, 2).setValue(body.newTicket);
+            }
+          }
+        }
+      }
+      return jsonResponse({ ok: true });
+    }
+
     if (body.action === 'addProducto') {
       const p = body.producto;
       const prodSheet = ensureProductosSheet(ss);

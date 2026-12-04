@@ -1607,7 +1607,23 @@ select:focus {
   font-size: 1rem;
 }
 
+.et-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.et-item-row {
+  display: grid;
+  grid-template-columns: 1fr 110px auto;
+  gap: 8px;
+  align-items: center;
+}
+
 @media (max-width: 700px) {
+  .et-item-row {
+    grid-template-columns: 1fr 90px auto;
+  }
   .pedido-add-row {
     grid-template-columns: 1fr 1fr;
   }

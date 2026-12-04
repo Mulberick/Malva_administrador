@@ -93,6 +93,8 @@ const state = {
   entregas: [],
   draftRecipeItems: [],
   pedidoItems: [],
+  activeTicket: null,
+  editTicketDraft: null,
   delivery: {
     map: null,
     originMarker: null,
@@ -975,6 +977,8 @@ function openTicketModal(ticketKey) {
   const tickets = getTicketsGrouped('todos', 'todos');
   const t = tickets.find((x) => x.key === ticketKey);
   if (!t) return;
+  state.activeTicket = t;
+  $('deleteTicketConfirmBox').classList.add('hidden');
 
   const brandEl = document.querySelector('#ticketModal .ticket-brand');
   if (brandEl) {
@@ -1022,6 +1026,203 @@ function initTicketModal() {
   $('btnDoneTicketModal').addEventListener('click', () => modal.classList.add('hidden'));
   modal.addEventListener('click', (e) => {
     if (e.target === modal) modal.classList.add('hidden');
+  });
+
+  $('btnStartDeleteTicket').addEventListener('click', () => {
+    if (!state.activeTicket) return;
+    $('deleteTicketCount').textContent = `${state.activeTicket.articulos} art.`;
+    $('deleteTicketConfirmBox').classList.remove('hidden');
+  });
+
+  $('btnCancelDeleteTicket').addEventListener('click', () => {
+    $('deleteTicketConfirmBox').classList.add('hidden');
+  });
+
+  $('btnConfirmDeleteTicket').addEventListener('click', async () => {
+    const t = state.activeTicket;
+    if (!t) return;
+    const ids = t.items.map((m) => String(m.id));
+    const btn = $('btnConfirmDeleteTicket');
+    btn.disabled = true;
+    btn.textContent = 'Eliminando...';
+    try {
+      await postToSheet({
+        action: 'deleteTicket',
+        ids,
+        no_ticket: t.ticket !== 'S/N' ? t.ticket : '',
+      });
+      const idSet = new Set(ids);
+      state.movimientos = state.movimientos.filter((m) => !idSet.has(String(m.id)));
+      state.pagosMeses = state.pagosMeses.filter((c) => !idSet.has(String(c.id_movimiento)));
+      if (t.ticket !== 'S/N') {
+        state.entregas = state.entregas.filter((e) => String(e.no_ticket) !== String(t.ticket));
+      }
+      if (!state.scriptUrl) saveLocalData();
+      modal.classList.add('hidden');
+      renderAll();
+      showToast(`Ticket #${t.ticket} eliminado (${ids.length} registro(s)).`);
+    } catch (err) {
+      showToast(err.message || 'Error al eliminar el ticket.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sí, eliminar todo';
+    }
+  });
+
+  $('btnOpenEditTicket').addEventListener('click', () => {
+    if (!state.activeTicket) return;
+    modal.classList.add('hidden');
+    openEditTicketModal(state.activeTicket);
+  });
+}
+
+function renderEditTicketItems() {
+  const draft = state.editTicketDraft;
+  if (!draft) return;
+
+  const listEl = $('etItemsList');
+  let total = 0;
+
+  if (!draft.items.length) {
+    listEl.innerHTML = `<p class="muted small-note">Sin artículos restantes. Si guardas así, se eliminará el ticket.</p>`;
+  } else {
+    listEl.innerHTML = draft.items
+      .map((item, idx) => {
+        total += Number(item.monto_total) || 0;
+        return `
+          <div class="et-item-row">
+            <input type="text" data-et-concepto="${idx}" value="${escapeHtml(item.concepto)}" required />
+            <input type="number" step="0.01" min="0.01" data-et-monto="${idx}" value="${Number(item.monto_total) || 0}" required />
+            <button type="button" class="btn-outline btn-sm" data-et-remove="${idx}" title="Quitar artículo">✕</button>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-et-concepto]').forEach((inp) => {
+      inp.addEventListener('input', (e) => {
+        draft.items[Number(e.target.dataset.etConcepto)].concepto = e.target.value;
+      });
+    });
+
+    listEl.querySelectorAll('[data-et-monto]').forEach((inp) => {
+      inp.addEventListener('input', (e) => {
+        draft.items[Number(e.target.dataset.etMonto)].monto_total = parseFloat(e.target.value) || 0;
+        const newSum = draft.items.reduce((s, it) => s + (Number(it.monto_total) || 0), 0);
+        $('etTotalBadge').textContent = `Total: ${formatMoney(newSum)}`;
+      });
+    });
+
+    listEl.querySelectorAll('[data-et-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.etRemove);
+        const [removed] = draft.items.splice(idx, 1);
+        if (removed) draft.deletedIds.push(String(removed.id));
+        renderEditTicketItems();
+      });
+    });
+  }
+
+  $('etTotalBadge').textContent = `Total: ${formatMoney(total)}`;
+}
+
+function openEditTicketModal(t) {
+  const first = t.items[0] || {};
+  state.editTicketDraft = {
+    oldTicket: t.ticket !== 'S/N' ? t.ticket : '',
+    items: t.items.map((m) => ({ ...m })),
+    deletedIds: [],
+  };
+
+  $('etNoTicket').value = t.ticket !== 'S/N' ? t.ticket : '';
+  $('etTienda').value = t.tienda || '';
+  $('etFecha').value = t.fecha || todayISO();
+
+  $('etResponsable').innerHTML = state.catalogos.familiares
+    .map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`)
+    .join('');
+  $('etResponsable').value = first.responsable || state.catalogos.familiares[0] || '';
+
+  $('etMetodo').innerHTML = state.catalogos.metodosPago
+    .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+    .join('');
+  $('etMetodo').value = first.metodo_pago || state.catalogos.metodosPago[0] || '';
+
+  $('etEstado').value = first.estado || 'Pagado';
+
+  renderEditTicketItems();
+  $('editTicketModal').classList.remove('hidden');
+}
+
+function initEditTicketModal() {
+  const modal = $('editTicketModal');
+  $('btnCloseEditTicket').addEventListener('click', () => modal.classList.add('hidden'));
+  $('btnCancelEditTicket').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+
+  $('editTicketForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const draft = state.editTicketDraft;
+    if (!draft) return;
+
+    const noTicket = $('etNoTicket').value.trim();
+    const tienda = $('etTienda').value.trim();
+    const fecha = $('etFecha').value;
+    const responsable = $('etResponsable').value;
+    const metodoPago = $('etMetodo').value;
+    const estado = $('etEstado').value;
+
+    const updatedMovs = draft.items.map((item) => ({
+      ...item,
+      no_ticket: noTicket,
+      tienda,
+      fecha,
+      responsable,
+      metodo_pago: metodoPago,
+      estado,
+      concepto: String(item.concepto || '').trim() || 'Artículo',
+      monto_total: Number((Number(item.monto_total) || 0).toFixed(2)),
+    }));
+
+    const btn = $('btnSaveEditTicket');
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+    try {
+      await postToSheet({
+        action: 'updateTicket',
+        updatedMovs,
+        deletedIds: draft.deletedIds,
+        oldTicket: draft.oldTicket,
+        newTicket: noTicket,
+      });
+
+      const delSet = new Set(draft.deletedIds);
+      const updMap = new Map(updatedMovs.map((m) => [String(m.id), m]));
+      state.movimientos = state.movimientos
+        .filter((m) => !delSet.has(String(m.id)))
+        .map((m) => updMap.get(String(m.id)) || m);
+      state.pagosMeses = state.pagosMeses.filter((c) => !delSet.has(String(c.id_movimiento)));
+
+      if (draft.oldTicket && noTicket && draft.oldTicket !== noTicket) {
+        state.entregas.forEach((ent) => {
+          if (String(ent.no_ticket) === String(draft.oldTicket)) {
+            ent.no_ticket = noTicket;
+          }
+        });
+      }
+
+      if (!state.scriptUrl) saveLocalData();
+      modal.classList.add('hidden');
+      renderAll();
+      showToast('Ticket actualizado.');
+    } catch (err) {
+      showToast(err.message || 'Error al actualizar el ticket.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Guardar ticket';
+    }
   });
 }
 
@@ -3073,6 +3274,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initForm();
   initTicketModal();
+  initEditTicketModal();
   initEditMovimientoModal();
   initProductModal();
   initIngredienteModal();
