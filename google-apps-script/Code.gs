@@ -20,7 +20,18 @@ const SHEETS = {
   PRODUCTOS: 'Productos',
   INGREDIENTES: 'Ingredientes',
   RECETAS: 'Recetas',
+  COSTEO: 'Costeo_Productos',
+  GRAFICAS: 'Graficas',
 };
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('MALVA')
+    .addItem('Configurar selects, costeo y gráficas', 'setup')
+    .addItem('Actualizar tablas de Costeo', 'refreshCosteoSheet')
+    .addItem('Actualizar hoja de Gráficas', 'refreshGraficasSheet')
+    .addToUi();
+}
 
 function isAuthorized(pin) {
   if (!ACCESS_PIN) return true;
@@ -85,6 +96,17 @@ function setup() {
   ensureProductosSheet(ss);
   ensureIngredientesSheet(ss);
   ensureRecetasSheet(ss);
+  applyDataValidations(ss);
+  buildCosteoSheet(ss);
+  buildGraficasSheet(ss);
+}
+
+function refreshCosteoSheet() {
+  buildCosteoSheet(SpreadsheetApp.getActiveSpreadsheet());
+}
+
+function refreshGraficasSheet() {
+  buildGraficasSheet(SpreadsheetApp.getActiveSpreadsheet());
 }
 
 function ensureMovimientosExtraColumns(movSheet) {
@@ -107,7 +129,18 @@ function ensureIngredientesSheet(ss) {
     'categoria',
     'unidad_base',
     'costo_unitario_manual',
+    'gasto_acumulado',
+    'cantidad_total',
+    'costo_promedio_auto',
   ]);
+  if (ingSheet.getLastColumn() < 8) {
+    const extra = ['gasto_acumulado', 'cantidad_total', 'costo_promedio_auto'];
+    const r = ingSheet.getRange(1, 6, 1, extra.length);
+    r.setValues([extra]);
+    r.setBackground('#4D1D20');
+    r.setFontColor('#FFFDF9');
+    r.setFontWeight('bold');
+  }
   if (ingSheet.getLastRow() <= 1) {
     const defaults = [
       ['ING-1', 'Flor de Jamaica', 'Ingredientes', 'g', 0],
@@ -133,7 +166,250 @@ function ensureIngredientesSheet(ss) {
     ];
     ingSheet.getRange(2, 1, defaults.length, 5).setValues(defaults);
   }
+  applyIngredientesFormulas(ingSheet);
   return ingSheet;
+}
+
+function applyIngredientesFormulas(ingSheet) {
+  const maxRow = Math.max(ingSheet.getLastRow(), 30);
+  const formulas = [];
+  for (let r = 2; r <= maxRow; r++) {
+    formulas.push([
+      `=IF(A${r}="","",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$N$2:$N,A${r}))`,
+      `=IF(A${r}="","",SUMIFS(Movimientos!$O$2:$O,Movimientos!$C$2:$C,"Gasto",Movimientos!$N$2:$N,A${r}))`,
+      `=IF(A${r}="","",IF(G${r}>0,F${r}/G${r},E${r}))`,
+    ]);
+  }
+  ingSheet.getRange(2, 6, formulas.length, 3).setFormulas(formulas);
+  ingSheet.getRange(2, 6, formulas.length, 1).setNumberFormat('$#,##0.00');
+  ingSheet.getRange(2, 7, formulas.length, 1).setNumberFormat('#,##0.00');
+  ingSheet.getRange(2, 8, formulas.length, 1).setNumberFormat('$#,##0.0000');
+}
+
+function applyDataValidations(ss) {
+  const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+  const catSheet = ss.getSheetByName(SHEETS.CATALOGOS);
+  const ingSheet = ss.getSheetByName(SHEETS.INGREDIENTES);
+  const prodSheet = ss.getSheetByName(SHEETS.PRODUCTOS);
+  const recSheet = ss.getSheetByName(SHEETS.RECETAS);
+  const cuotasSheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
+
+  if (movSheet) {
+    const rows = 500;
+    movSheet.getRange(2, 3, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['Venta', 'Gasto'], true).build()
+    );
+    movSheet.getRange(2, 5, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('A2:B50'), true).build()
+    );
+    movSheet.getRange(2, 7, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('D2:D50'), true).build()
+    );
+    movSheet.getRange(2, 9, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('C2:C50'), true).build()
+    );
+    movSheet.getRange(2, 10, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['Pagado', 'Por reembolsar', 'Pendiente'], true).build()
+    );
+    movSheet.getRange(2, 14, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('A2:A100'), true).build()
+    );
+    movSheet.getRange(2, 16, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['g', 'kg', 'ml', 'L', 'pza'], true).build()
+    );
+    movSheet.getRange(2, 6, rows, 1).setNumberFormat('$#,##0.00');
+  }
+
+  if (ingSheet) {
+    ingSheet.getRange(2, 3, 100, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['Ingredientes', 'Empaques', 'Insumos'], true).build()
+    );
+    ingSheet.getRange(2, 4, 100, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(['g', 'ml', 'pza'], true).build()
+    );
+  }
+
+  if (recSheet && prodSheet && ingSheet) {
+    recSheet.getRange(2, 2, 300, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(prodSheet.getRange('A2:A100'), true).build()
+    );
+    recSheet.getRange(2, 3, 300, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('A2:A100'), true).build()
+    );
+  }
+
+  if (cuotasSheet) {
+    cuotasSheet.getRange(2, 9, 500, 1).insertCheckboxes();
+  }
+}
+
+function buildCosteoSheet(ss) {
+  let sheet = ss.getSheetByName(SHEETS.COSTEO);
+  if (!sheet) sheet = ss.insertSheet(SHEETS.COSTEO);
+  sheet.clear();
+
+  const ingSheet = ss.getSheetByName(SHEETS.INGREDIENTES);
+  const productos = readTable(SHEETS.PRODUCTOS);
+  const recetas = readTable(SHEETS.RECETAS);
+  const ingredientes = readTable(SHEETS.INGREDIENTES);
+  const ingNameById = {};
+  ingredientes.forEach((i) => {
+    ingNameById[String(i.id)] = i.nombre;
+  });
+
+  sheet.getRange('A1').setValue('COSTEO DE PRODUCCIÓN POR PRODUCTO — MALVA').setFontSize(14).setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('A2').setValue('Edita los ingredientes y cantidades en cada tabla; los costos unitarios se toman automáticamente de la hoja Ingredientes.').setFontStyle('italic').setFontColor('#765E5A');
+
+  let row = 4;
+  productos.forEach((prod, idx) => {
+    const prodRowInSheet = idx + 2;
+    const prodRecetas = recetas.filter((r) => String(r.id_producto) === String(prod.id));
+    const slots = Math.max(prodRecetas.length + 4, 10);
+
+    sheet.getRange(row, 1).setValue(`PRODUCTO: ${prod.nombre}`).setFontWeight('bold').setFontSize(11).setFontColor('#4D1D20');
+    row++;
+
+    const headers = ['Ingrediente / Empaque', 'Unidad', 'Cant. Receta', 'Costo Unitario', 'Costo Total', '% del Costo'];
+    sheet.getRange(row, 1, 1, 6).setValues([headers]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+    row++;
+
+    const startDataRow = row;
+    const endDataRow = startDataRow + slots - 1;
+    const totalRow = endDataRow + 1;
+
+    for (let i = 0; i < slots; i++) {
+      const r = startDataRow + i;
+      const rec = prodRecetas[i];
+      if (rec) {
+        sheet.getRange(r, 1).setValue(ingNameById[String(rec.id_ingrediente)] || '');
+        sheet.getRange(r, 3).setValue(Number(rec.cantidad_receta) || 0);
+      } else {
+        sheet.getRange(r, 3).setValue(0);
+      }
+      sheet.getRange(r, 2).setFormula(`=IF(A${r}="","",IFERROR(INDEX(Ingredientes!$D$2:$D,MATCH(A${r},Ingredientes!$B$2:$B,0)),""))`);
+      sheet.getRange(r, 4).setFormula(`=IF(A${r}="","",IFERROR(INDEX(Ingredientes!$H$2:$H,MATCH(A${r},Ingredientes!$B$2:$B,0)),0))`);
+      sheet.getRange(r, 5).setFormula(`=IF(A${r}="",0,C${r}*D${r})`);
+      sheet.getRange(r, 6).setFormula(`=IF($E$${totalRow}>0,E${r}/$E$${totalRow},0)`);
+    }
+
+    sheet.getRange(startDataRow, 1, slots, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('B2:B100'), true).build()
+    );
+    sheet.getRange(startDataRow, 3, slots, 1).setNumberFormat('#,##0.00');
+    sheet.getRange(startDataRow, 4, slots, 1).setNumberFormat('$#,##0.0000');
+    sheet.getRange(startDataRow, 5, slots, 1).setNumberFormat('$#,##0.00');
+    sheet.getRange(startDataRow, 6, slots, 1).setNumberFormat('0.0%');
+
+    sheet.getRange(totalRow, 1, 1, 6).setBackground('#F3E6E3').setFontWeight('bold');
+    sheet.getRange(totalRow, 1).setValue(`COSTO TOTAL PRODUCCIÓN (${prod.nombre})`);
+    sheet.getRange(totalRow, 5).setFormula(`=SUM(E${startDataRow}:E${endDataRow})`).setNumberFormat('$#,##0.00');
+    sheet.getRange(totalRow, 6).setFormula(`=SUM(F${startDataRow}:F${endDataRow})`).setNumberFormat('0.0%');
+
+    const summaryStart = totalRow + 1;
+    sheet.getRange(summaryStart, 1).setValue('Margen Deseado (%) — editable');
+    sheet.getRange(summaryStart, 5).setValue(0.5).setNumberFormat('0.0%').setBackground('#FFFDF9');
+    sheet.getRange(summaryStart + 1, 1).setValue('Precio de Venta Sugerido');
+    sheet.getRange(summaryStart + 1, 5).setFormula(`=IF(E${summaryStart}<1,E${totalRow}/(1-E${summaryStart}),0)`).setNumberFormat('$#,##0.00').setFontWeight('bold');
+    sheet.getRange(summaryStart + 2, 1).setValue('Precio Actual (Cliente Individual)');
+    sheet.getRange(summaryStart + 2, 5).setFormula(`=IFERROR(Productos!C${prodRowInSheet},0)`).setNumberFormat('$#,##0.00');
+    sheet.getRange(summaryStart + 3, 1).setValue('Utilidad Bruta por Pieza');
+    sheet.getRange(summaryStart + 3, 5).setFormula(`=E${summaryStart + 2}-E${totalRow}`).setNumberFormat('$#,##0.00').setFontWeight('bold');
+    sheet.getRange(summaryStart + 4, 1).setValue('Margen Real (%)');
+    sheet.getRange(summaryStart + 4, 5).setFormula(`=IF(E${summaryStart + 2}>0,(E${summaryStart + 2}-E${totalRow})/E${summaryStart + 2},0)`).setNumberFormat('0.0%');
+
+    row = summaryStart + 6;
+  });
+
+  sheet.autoResizeColumns(1, 6);
+}
+
+function buildGraficasSheet(ss) {
+  let sheet = ss.getSheetByName(SHEETS.GRAFICAS);
+  if (!sheet) sheet = ss.insertSheet(SHEETS.GRAFICAS);
+  sheet.clear();
+  sheet.getCharts().forEach((ch) => sheet.removeChart(ch));
+
+  sheet.getRange('A1').setValue('DASHBOARD DE GRÁFICAS — MALVA').setFontSize(14).setFontWeight('bold').setFontColor('#4D1D20');
+
+  // 1. Resumen Mensual (12 meses del año actual)
+  const year = new Date().getFullYear();
+  sheet.getRange('A3').setValue(`Resumen Mensual (${year})`).setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('A4:D4').setValues([['Mes', 'Ventas', 'Gastos', 'Ganancia Neta']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  for (let m = 1; m <= 12; m++) {
+    const r = 4 + m;
+    const ym = `${year}-${String(m).padStart(2, '0')}`;
+    const nextYm = m === 12 ? `${year + 1}-01-01` : `${year}-${String(m + 1).padStart(2, '0')}-01`;
+    sheet.getRange(r, 1).setValue(ym);
+    sheet.getRange(r, 2).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
+    sheet.getRange(r, 3).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
+    sheet.getRange(r, 4).setFormula(`=B${r}-C${r}`);
+  }
+  sheet.getRange('B5:D16').setNumberFormat('$#,##0.00');
+
+  // 2. Gastos por Categoría
+  sheet.getRange('F3').setValue('Gastos por Categoría').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('F4:G4').setValues([['Categoría', 'Gasto Total']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  const catGastos = readCatalogos().categoriasGasto;
+  const cats = catGastos.length ? catGastos : ['Insumos / Ingredientes', 'Empaque', 'Envíos / Entregas', 'Equipo / Utensilios', 'Marketing', 'Servicios', 'Otro gasto'];
+  cats.forEach((cat, idx) => {
+    const r = 5 + idx;
+    sheet.getRange(r, 6).setValue(cat);
+    sheet.getRange(r, 7).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,F${r})`);
+  });
+  sheet.getRange(5, 7, cats.length, 1).setNumberFormat('$#,##0.00');
+
+  // 3. Ventas y Gastos por Familiar
+  sheet.getRange('I3').setValue('Resumen por Familiar').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('I4:K4').setValues([['Familiar', 'Ventas', 'Gastos']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  const fams = readCatalogos().familiares;
+  const famList = fams.length ? fams : ['Alexia', 'Juan', 'Erika', 'Daniel'];
+  famList.forEach((f, idx) => {
+    const r = 5 + idx;
+    sheet.getRange(r, 9).setValue(f);
+    sheet.getRange(r, 10).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,I${r})`);
+    sheet.getRange(r, 11).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,I${r})`);
+  });
+  sheet.getRange(5, 10, famList.length, 2).setNumberFormat('$#,##0.00');
+
+  // Gráfica 1: Ventas vs Gastos Mensuales
+  const chartMonthly = sheet
+    .newChart()
+    .setChartType(Charts.ChartType.COLUMN)
+    .addRange(sheet.getRange('A4:C16'))
+    .setPosition(18, 1, 0, 0)
+    .setOption('title', `Ventas vs. Gastos (${year})`)
+    .setOption('colors', ['#266941', '#A63434'])
+    .setOption('width', 560)
+    .setOption('height', 300)
+    .build();
+  sheet.insertChart(chartMonthly);
+
+  // Gráfica 2: Gastos por Categoría
+  const chartCat = sheet
+    .newChart()
+    .setChartType(Charts.ChartType.PIE)
+    .addRange(sheet.getRange(4, 6, cats.length + 1, 2))
+    .setPosition(18, 7, 0, 0)
+    .setOption('title', 'Distribución de Gastos por Categoría')
+    .setOption('width', 460)
+    .setOption('height', 300)
+    .build();
+  sheet.insertChart(chartCat);
+
+  // Gráfica 3: Por Familiar
+  const chartFam = sheet
+    .newChart()
+    .setChartType(Charts.ChartType.BAR)
+    .addRange(sheet.getRange(4, 9, famList.length + 1, 3))
+    .setPosition(35, 1, 0, 0)
+    .setOption('title', 'Ventas y Gastos por Familiar')
+    .setOption('colors', ['#266941', '#A63434'])
+    .setOption('width', 560)
+    .setOption('height', 260)
+    .build();
+  sheet.insertChart(chartFam);
+
+  sheet.autoResizeColumns(1, 11);
 }
 
 function ensureRecetasSheet(ss) {
