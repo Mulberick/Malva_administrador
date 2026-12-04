@@ -211,9 +211,10 @@ function ensureIngredientesSheet(ss) {
 }
 
 function applyIngredientesFormulas(ingSheet) {
-  const maxRow = Math.max(ingSheet.getLastRow(), 30);
+  const lastRow = ingSheet.getLastRow();
+  if (lastRow < 2) return;
   const formulas = [];
-  for (let r = 2; r <= maxRow; r++) {
+  for (let r = 2; r <= lastRow; r++) {
     formulas.push([
       `=IF(A${r}="","",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$N$2:$N,A${r}))`,
       `=IF(A${r}="","",SUMIFS(Movimientos!$O$2:$O,Movimientos!$C$2:$C,"Gasto",Movimientos!$N$2:$N,A${r}))`,
@@ -862,13 +863,15 @@ function doPost(e) {
 
     if (body.action === 'addIngrediente') {
       const ing = body.ingrediente;
-      ensureIngredientesSheet(ss).appendRow([
+      const ingSheet = ensureIngredientesSheet(ss);
+      ingSheet.appendRow([
         ing.id,
         ing.nombre,
         ing.categoria || 'Ingredientes',
         ing.unidad_base || 'g',
         ing.costo_unitario_manual || 0,
       ]);
+      applyIngredientesFormulas(ingSheet);
       return jsonResponse({ ok: true });
     }
 
@@ -928,17 +931,22 @@ function readTable(sheetName) {
 
   const values = sheet.getDataRange().getValues();
   const headers = values[0];
-  return values.slice(1).map((row) => {
-    const obj = {};
-    headers.forEach((h, idx) => {
-      let val = row[idx];
-      if (val instanceof Date) {
-        val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-      }
-      obj[h] = val;
+  const requiresId = String(headers[0] || '').trim().indexOf('id') === 0;
+
+  return values
+    .slice(1)
+    .filter((row) => !requiresId || String(row[0] || '').trim() !== '')
+    .map((row) => {
+      const obj = {};
+      headers.forEach((h, idx) => {
+        let val = row[idx];
+        if (val instanceof Date) {
+          val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        }
+        obj[h] = val;
+      });
+      return obj;
     });
-    return obj;
-  });
 }
 
 function readCatalogos() {

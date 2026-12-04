@@ -296,11 +296,13 @@ async function fetchFromSheet() {
     if (!data.ok) throw new Error(data.error || 'Error al leer Google Sheet');
 
     $('pinModal').classList.add('hidden');
-    state.movimientos = data.movimientos || [];
-    state.pagosMeses = data.pagosMeses || [];
-    state.productos = data.productos || [];
-    state.ingredientes = data.ingredientes?.length ? data.ingredientes : structuredClone(DEFAULT_INGREDIENTES);
-    state.recetas = data.recetas || [];
+    const hasId = (row, key = 'id') => String(row?.[key] || '').trim() !== '';
+    state.movimientos = (data.movimientos || []).filter((r) => hasId(r, 'id'));
+    state.pagosMeses = (data.pagosMeses || []).filter((r) => hasId(r, 'id_cuota'));
+    state.productos = (data.productos || []).filter((r) => hasId(r, 'id'));
+    const rawIngs = (data.ingredientes || []).filter((r) => hasId(r, 'id'));
+    state.ingredientes = rawIngs.length ? rawIngs : structuredClone(DEFAULT_INGREDIENTES);
+    state.recetas = (data.recetas || []).filter((r) => hasId(r, 'id_receta'));
     if (data.catalogos) {
       state.catalogos = {
         categoriasVenta: data.catalogos.categoriasVenta?.length ? data.catalogos.categoriasVenta : DEFAULT_CATALOGOS.categoriasVenta,
