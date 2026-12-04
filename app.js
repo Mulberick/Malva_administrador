@@ -619,13 +619,35 @@ function renderDashboard() {
   renderFamilySummary(ym);
 }
 
+function populateChartYearFilter() {
+  const sel = $('chartYearFilter');
+  if (!sel) return;
+
+  const currentYear = String(new Date().getFullYear());
+  const yearsSet = new Set([currentYear]);
+  state.movimientos.forEach((m) => {
+    const y = String(m.fecha || '').slice(0, 4);
+    if (/^\d{4}$/.test(y)) yearsSet.add(y);
+  });
+  state.pagosMeses.forEach((c) => {
+    const y = String(c.fecha_cobro || '').slice(0, 4);
+    if (/^\d{4}$/.test(y)) yearsSet.add(y);
+  });
+
+  const sorted = Array.from(yearsSet).sort().reverse();
+  const prev = sel.value || currentYear;
+
+  sel.innerHTML = sorted.map((y) => `<option value="${y}">${y}</option>`).join('');
+  sel.value = sorted.includes(prev) ? prev : currentYear;
+}
+
 function renderMonthlyChart() {
   const container = $('monthlyChartContainer');
-  const now = new Date();
+  const currentYear = String(new Date().getFullYear());
+  const selectedYear = $('chartYearFilter')?.value || currentYear;
   const months = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  for (let m = 1; m <= 12; m++) {
+    const ym = `${selectedYear}-${String(m).padStart(2, '0')}`;
     months.push({ ym, label: formatMonthLabel(ym), ...getPeriodTotals(ym) });
   }
 
@@ -659,7 +681,12 @@ function renderMonthlyChart() {
 
   const scrollEl = $('monthlyChartScroll');
   enableDragScroll(scrollEl);
-  scrollEl.scrollLeft = scrollEl.scrollWidth;
+  if (selectedYear === currentYear) {
+    const monthRatio = (new Date().getMonth() + 1) / 12;
+    scrollEl.scrollLeft = Math.max(0, scrollEl.scrollWidth * monthRatio - scrollEl.clientWidth);
+  } else {
+    scrollEl.scrollLeft = 0;
+  }
 }
 
 function renderCategoryBreakdown(ym) {
@@ -1344,6 +1371,7 @@ function renderAll() {
   populateCatalogSelects();
   populateVentaProductSelect();
   populateMonthFilter();
+  populateChartYearFilter();
   renderUsersAdmin();
   renderProductos();
   renderDashboard();
@@ -1358,6 +1386,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSettingsModal();
 
   $('dashMonthFilter').addEventListener('change', renderDashboard);
+  $('chartYearFilter').addEventListener('change', renderMonthlyChart);
   $('catBreakdownType').addEventListener('change', () => renderCategoryBreakdown($('dashMonthFilter').value));
   $('cuotasFilter').addEventListener('change', renderMesesTab);
   ['histSearch', 'histTipo', 'histResponsable', 'histEstado'].forEach((id) => {
