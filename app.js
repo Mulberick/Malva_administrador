@@ -833,18 +833,29 @@ function renderMonthlyChart() {
   }
 }
 
+function normalizeProductConcept(concepto, fallback) {
+  const clean = String(concepto || '')
+    .replace(/^\d+\s*x\s+/i, '')
+    .trim();
+  return clean || fallback || 'Sin especificar';
+}
+
 function renderCategoryBreakdown(period) {
   const type = $('catBreakdownType').value;
   const filtered = state.movimientos.filter(
     (m) => m.tipo === type && matchesPeriod(m.fecha, period)
   );
 
-  const byCat = {};
+  const byKey = {};
   filtered.forEach((m) => {
-    byCat[m.categoria] = (byCat[m.categoria] || 0) + (Number(m.monto_total) || 0);
+    const key =
+      type === 'Venta'
+        ? normalizeProductConcept(m.concepto, m.categoria)
+        : m.categoria || 'Sin categoría';
+    byKey[key] = (byKey[key] || 0) + (Number(m.monto_total) || 0);
   });
 
-  const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const entries = Object.entries(byKey).sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((acc, [, v]) => acc + v, 0);
   const container = $('categoryBreakdown');
 
