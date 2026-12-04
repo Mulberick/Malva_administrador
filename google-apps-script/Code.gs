@@ -252,6 +252,12 @@ function applyDataValidations(ss) {
     movSheet.getRange(2, 10, rows, 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(['Pagado', 'Por reembolsar', 'Pendiente'], true).build()
     );
+    movSheet.getRange(2, 12, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(movSheet.getRange('L2:L1000'), true).setAllowInvalid(true).build()
+    );
+    movSheet.getRange(2, 13, rows, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(movSheet.getRange('M2:M1000'), true).setAllowInvalid(true).build()
+    );
     movSheet.getRange(2, 14, rows, 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('A2:A100'), true).build()
     );
@@ -576,6 +582,9 @@ function buildRegistroRapidoSheet(ss) {
   sheet.getRange('C9').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('D2:D50'), true).build());
   sheet.getRange('C11').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('C2:C50'), true).build());
   sheet.getRange('C12').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Pagado', 'Por reembolsar', 'Pendiente'], true).build());
+  const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+  sheet.getRange('C13').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(movSheet.getRange('L2:L1000'), true).setAllowInvalid(true).build());
+  sheet.getRange('C14').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(movSheet.getRange('M2:M1000'), true).setAllowInvalid(true).build());
   sheet.getRange('C15').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('A2:A100'), true).build());
   sheet.getRange('C17').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['g', 'kg', 'oz', 'lb', 'ml', 'L', 'pza'], true).build());
 

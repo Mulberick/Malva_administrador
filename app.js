@@ -513,6 +513,15 @@ function initForm() {
     $(id).addEventListener('change', updateGastoUnitPreview);
   });
 
+  $('inputNoTicket').addEventListener('change', () => {
+    const t = $('inputNoTicket').value.trim();
+    if (!t || $('inputTienda').value.trim()) return;
+    const match = state.movimientos.find(
+      (m) => String(m.no_ticket || '').trim() === t && String(m.tienda || '').trim() !== ''
+    );
+    if (match) $('inputTienda').value = match.tienda;
+  });
+
   ['inputVentaProducto', 'inputVentaTarifa', 'inputVentaCantidad'].forEach((id) => {
     $(id).addEventListener('change', applyVentaProductAutofill);
     $(id).addEventListener('input', applyVentaProductAutofill);
@@ -1250,6 +1259,38 @@ function populateGastoIngredienteSelect() {
       )
       .join('');
   if (prev) sel.value = prev;
+}
+
+function populateTicketAndTiendaOptions() {
+  const ticketList = $('ticketOptions');
+  const tiendaList = $('tiendaOptions');
+  if (!ticketList || !tiendaList) return;
+
+  const tickets = [];
+  const tiendas = [];
+  const seenTickets = new Set();
+  const seenTiendas = new Set();
+
+  state.movimientos.forEach((m) => {
+    const t = String(m.no_ticket || '').trim();
+    if (t && !seenTickets.has(t)) {
+      seenTickets.add(t);
+      tickets.push(t);
+    }
+    const td = String(m.tienda || '').trim();
+    if (td && !seenTiendas.has(td.toLowerCase())) {
+      seenTiendas.add(td.toLowerCase());
+      tiendas.push(td);
+    }
+  });
+
+  ticketList.innerHTML = tickets
+    .map((t) => `<option value="${escapeHtml(t)}"></option>`)
+    .join('');
+  tiendaList.innerHTML = tiendas
+    .sort((a, b) => a.localeCompare(b))
+    .map((td) => `<option value="${escapeHtml(td)}"></option>`)
+    .join('');
 }
 
 function updateGastoUnitPreview() {
@@ -2196,6 +2237,7 @@ function renderAll() {
   populateVentaProductSelect();
   populateMermaProductSelect();
   populateGastoIngredienteSelect();
+  populateTicketAndTiendaOptions();
   populateMonthFilter();
   populateChartYearFilter();
   renderUsersAdmin();
