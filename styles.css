@@ -635,6 +635,51 @@ select:focus {
   flex-shrink: 0;
 }
 
+.top-stores-wrap {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sub-chart-title {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--malva);
+}
+
+.dash-tickets-scroll {
+  max-height: 290px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+  scrollbar-color: var(--border) transparent;
+  scrollbar-width: thin;
+}
+
+.dash-tickets-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.dash-tickets-table th,
+.dash-tickets-table td {
+  white-space: normal;
+  word-break: break-word;
+  padding: 8px 6px;
+  font-size: 0.82rem;
+}
+
+.dash-tickets-table th:nth-child(1) { width: 19%; }
+.dash-tickets-table th:nth-child(2) { width: 31%; }
+.dash-tickets-table th:nth-child(3) { width: 21%; }
+.dash-tickets-table th:nth-child(4) { width: 9%; text-align: center; }
+.dash-tickets-table td:nth-child(4) { text-align: center; }
+.dash-tickets-table th:nth-child(5),
+.dash-tickets-table td:nth-child(5) { width: 20%; text-align: right; }
+
 .bar.venta { background: var(--venta); }
 .bar.gasto { background: var(--gasto); }
 

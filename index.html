@@ -541,21 +541,27 @@
             <div class="card-header">
               <h3>Gastos Totales por Ticket</h3>
             </div>
-            <div class="table-wrap desktop-only-table">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>No. Ticket</th>
-                    <th>Tienda</th>
-                    <th>Fecha</th>
-                    <th>Artículos</th>
-                    <th>Total Ticket</th>
-                  </tr>
-                </thead>
-                <tbody id="dashTicketsBody"></tbody>
-              </table>
+            <div id="dashTopStoresWrap" class="top-stores-wrap hidden">
+              <h4 class="sub-chart-title">Top 10 tiendas con mayor gasto</h4>
+              <div id="dashTopStoresChart" class="breakdown-list"></div>
             </div>
-            <div id="dashTicketsCards" class="ingredients-cards mobile-only-cards"></div>
+            <div class="dash-tickets-scroll">
+              <div class="desktop-only-table">
+                <table class="data-table dash-tickets-table">
+                  <thead>
+                    <tr>
+                      <th>Ticket</th>
+                      <th>Tienda</th>
+                      <th>Fecha</th>
+                      <th>Art.</th>
+                      <th>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashTicketsBody"></tbody>
+                </table>
+              </div>
+              <div id="dashTicketsCards" class="ingredients-cards mobile-only-cards"></div>
+            </div>
           </div>
         </div>
 

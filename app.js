@@ -1490,13 +1490,46 @@ function renderDashGastosGenerales(period) {
 function renderDashTickets(period) {
   const tbody = $('dashTicketsBody');
   const cardsEl = $('dashTicketsCards');
+  const storesWrap = $('dashTopStoresWrap');
+  const storesChart = $('dashTopStoresChart');
   if (!tbody) return;
 
-  const rows = getTicketsGrouped(period, 'Gasto');
+  const rows = getTicketsGrouped(period, 'Gasto').sort((a, b) => b.total - a.total);
   if (!rows.length) {
+    if (storesWrap) storesWrap.classList.add('hidden');
     tbody.innerHTML = `<tr><td colspan="5" class="muted">Sin tickets en este periodo.</td></tr>`;
     if (cardsEl) cardsEl.innerHTML = `<p class="muted">Sin tickets en este periodo.</p>`;
     return;
+  }
+
+  // Top 10 tiendas con mayor gasto
+  if (storesWrap && storesChart) {
+    const byStore = {};
+    rows.forEach((r) => {
+      const store = r.tienda || 'Sin tienda';
+      byStore[store] = (byStore[store] || 0) + r.total;
+    });
+    const topStores = Object.entries(byStore)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10);
+    const maxStore = topStores[0]?.[1] || 1;
+    storesWrap.classList.remove('hidden');
+    storesChart.innerHTML = topStores
+      .map(([store, val]) => {
+        const pct = Math.max(4, Math.round((val / maxStore) * 100));
+        return `
+          <div class="breakdown-row">
+            <div class="breakdown-meta">
+              <span>${escapeHtml(store)}</span>
+              <span>${formatMoney(val)}</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
   }
 
   const totalArticulos = rows.reduce((s, r) => s + r.articulos, 0);
