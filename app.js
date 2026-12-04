@@ -1511,6 +1511,19 @@ function openEditMovimientoModal(id) {
   $('editMovTienda').value = mov.tienda || '';
   $('editMovNotas').value = mov.notas || '';
 
+  $('editMovIngrediente').innerHTML =
+    `<option value="">— Compra general / No aplica —</option>` +
+    state.ingredientes
+      .map(
+        (i) =>
+          `<option value="${escapeHtml(i.id)}">${escapeHtml(i.nombre)} (${escapeHtml(i.unidad_base)})</option>`
+      )
+      .join('');
+  $('editMovIngrediente').value = mov.ingrediente_id || '';
+  $('editMovCantidad').value = Number(mov.cantidad) > 0 ? mov.cantidad : '';
+  $('editMovUnidad').value = mov.unidad || 'g';
+  $('editMovIngBox').classList.toggle('hidden', $('editMovTipo').value !== 'Gasto');
+
   $('editMovModal').classList.remove('hidden');
   $('editMovConcepto').focus();
 }
@@ -1525,6 +1538,14 @@ function initEditMovimientoModal() {
 
   $('editMovTipo').addEventListener('change', (e) => {
     populateEditMovCategories(e.target.value);
+    $('editMovIngBox').classList.toggle('hidden', e.target.value !== 'Gasto');
+  });
+
+  $('editMovIngrediente').addEventListener('change', () => {
+    const ing = state.ingredientes.find(
+      (i) => String(i.id) === String($('editMovIngrediente').value)
+    );
+    if (ing) $('editMovUnidad').value = ing.unidad_base || 'g';
   });
 
   $('editMovForm').addEventListener('submit', async (e) => {
@@ -1534,6 +1555,7 @@ function initEditMovimientoModal() {
     if (!orig) return;
 
     const fecha = $('editMovFecha').value;
+    const tipo = $('editMovTipo').value;
     const concepto = $('editMovConcepto').value.trim();
     const montoTotal = parseFloat($('editMovMonto').value);
     if (!fecha || !concepto || !montoTotal || montoTotal <= 0) {
@@ -1541,10 +1563,16 @@ function initEditMovimientoModal() {
       return;
     }
 
+    const ingredienteId = tipo === 'Gasto' ? $('editMovIngrediente').value : '';
+    const rawQty = tipo === 'Gasto' ? parseFloat($('editMovCantidad').value) || 0 : 0;
+    const rawUnit = tipo === 'Gasto' ? $('editMovUnidad').value : '';
+    const ingObj = state.ingredientes.find((i) => String(i.id) === String(ingredienteId));
+    const normalized = normalizeCantidad(rawQty, rawUnit, ingObj?.unidad_base || '');
+
     const updated = {
       ...orig,
       fecha,
-      tipo: $('editMovTipo').value,
+      tipo,
       concepto,
       categoria: $('editMovCategoria').value,
       monto_total: Number(montoTotal.toFixed(2)),
@@ -1553,6 +1581,9 @@ function initEditMovimientoModal() {
       estado: $('editMovEstado').value,
       no_ticket: $('editMovTicket').value.trim(),
       tienda: $('editMovTienda').value.trim(),
+      ingrediente_id: ingredienteId,
+      cantidad: normalized.cantidad,
+      unidad: normalized.unidad,
       notas: $('editMovNotas').value.trim(),
     };
 

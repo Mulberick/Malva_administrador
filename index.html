@@ -654,6 +654,32 @@
             <label for="editMovTienda">Tienda / Proveedor</label>
             <input type="text" id="editMovTienda" list="tiendaOptions" autocomplete="off" />
           </div>
+          <div class="field field-full hidden" id="editMovIngBox">
+            <div class="form-grid">
+              <div class="field field-full">
+                <label for="editMovIngrediente">Ingrediente / Insumo (actualiza costo promedio)</label>
+                <select id="editMovIngrediente">
+                  <option value="">— Compra general / No aplica —</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="editMovCantidad">Cantidad</label>
+                <input type="number" id="editMovCantidad" step="0.01" min="0" placeholder="0" />
+              </div>
+              <div class="field">
+                <label for="editMovUnidad">Unidad</label>
+                <select id="editMovUnidad">
+                  <option value="g">g</option>
+                  <option value="kg">kg</option>
+                  <option value="oz">oz</option>
+                  <option value="lb">lb</option>
+                  <option value="ml">ml</option>
+                  <option value="L">L</option>
+                  <option value="pza">pza</option>
+                </select>
+              </div>
+            </div>
+          </div>
           <div class="field field-full">
             <label for="editMovNotas">Notas</label>
             <input type="text" id="editMovNotas" />
