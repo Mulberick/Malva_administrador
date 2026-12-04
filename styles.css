@@ -281,6 +281,11 @@ body {
   flex-direction: column;
   gap: 6px;
   margin-bottom: 6px;
+  min-width: 0;
+}
+
+.form-grid > * {
+  min-width: 0;
 }
 
 .field-full {
@@ -1740,45 +1745,218 @@ select:focus {
 .et-items-list {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.et-item-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-.et-item-row {
+.et-item-card-top {
   display: grid;
-  grid-template-columns: 64px 1fr 100px auto;
-  gap: 6px;
-  align-items: center;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
 }
 
 .et-add-box {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px dashed var(--border);
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
 }
 
-.et-add-venta {
-  display: grid;
-  grid-template-columns: 1.3fr 1fr;
-  gap: 6px;
+.et-add-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--malva);
 }
 
-.et-add-common {
+.et-add-fields {
   display: grid;
-  grid-template-columns: 64px 1fr 95px auto;
-  gap: 6px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-full {
+  width: 100%;
+}
+
+/* Mapa Pantalla Completa estilo Uber / DiDi */
+.map-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg-cream);
+  display: flex;
+  flex-direction: column;
+}
+
+.map-fullscreen-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.map-top-bar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  pointer-events: none;
+}
+
+.map-top-bar > * {
+  pointer-events: auto;
+}
+
+.map-close-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--malva);
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.map-distance-pill {
+  display: flex;
   align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--malva);
+  border-radius: 14px;
+  padding: 8px 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+.map-distance-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.map-distance-text strong {
+  color: var(--malva);
+  font-size: 0.92rem;
+}
+
+.map-distance-text span {
+  color: var(--venta);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.map-info-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--malva-soft);
+  color: var(--malva);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-formula-popover {
+  position: relative;
+  z-index: 10;
+  margin: 0 14px 0 auto;
+  max-width: 310px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.map-bottom-sheet {
+  position: relative;
+  z-index: 10;
+  margin-top: auto;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-radius: 18px 18px 0 0;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 26px rgba(45, 24, 25, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.map-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-sheet-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-addr-preview {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-mode-chip {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--malva);
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.map-mode-chip.active-view {
+  background: var(--malva);
+  color: #FFFDF9;
+  border-color: var(--malva);
 }
 
 @media (max-width: 700px) {
-  .et-item-row,
-  .et-add-common {
-    grid-template-columns: 56px 1fr 82px auto;
+  input[type="text"],
+  input[type="number"],
+  input[type="date"],
+  input[type="url"],
+  input[type="password"],
+  input[type="search"],
+  select {
+    font-size: 16px;
+    min-height: 42px;
   }
-  .et-add-venta {
-    grid-template-columns: 1fr;
+  .select-compact {
+    max-width: 100%;
+    min-height: 38px;
   }
   .pedido-add-row {
     grid-template-columns: 1fr 1fr;

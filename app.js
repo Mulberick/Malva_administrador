@@ -171,6 +171,22 @@ function showToast(msg) {
   setTimeout(() => el.remove(), 3400);
 }
 
+function bindEnterToAdd(inputIds, btnId) {
+  inputIds.forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        $(btnId)?.click();
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+      }
+    });
+  });
+}
+
 function generateId(prefix = 'MOV') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -1138,11 +1154,22 @@ function renderEditTicketItems() {
         total += Number(item.monto_total) || 0;
         const qtyVal = item._qty ?? 1;
         return `
-          <div class="et-item-row">
-            <input type="number" step="any" min="0.01" data-et-qty="${idx}" value="${qtyVal}" title="Cantidad" required />
-            <input type="text" data-et-concepto="${idx}" value="${escapeHtml(item.concepto)}" required />
-            <input type="number" step="0.01" min="0.01" data-et-monto="${idx}" value="${Number(item.monto_total) || 0}" required />
-            <button type="button" class="btn-outline btn-sm" data-et-remove="${idx}" title="Quitar artículo">✕</button>
+          <div class="et-item-card">
+            <div class="et-item-card-top">
+              <div class="field">
+                <label>Cantidad</label>
+                <input type="number" step="any" min="0.01" data-et-qty="${idx}" value="${qtyVal}" required />
+              </div>
+              <div class="field">
+                <label>Monto ($)</label>
+                <input type="number" step="0.01" min="0.01" data-et-monto="${idx}" value="${Number(item.monto_total) || 0}" required />
+              </div>
+              <button type="button" class="btn-outline btn-sm" data-et-remove="${idx}" title="Quitar artículo">✕</button>
+            </div>
+            <div class="field">
+              <label>Concepto</label>
+              <input type="text" data-et-concepto="${idx}" value="${escapeHtml(item.concepto)}" required />
+            </div>
           </div>
         `;
       })
@@ -1281,6 +1308,8 @@ function initEditTicketModal() {
     $(id).addEventListener('change', applyEtNewProductAutofill);
     $(id).addEventListener('input', applyEtNewProductAutofill);
   });
+
+  bindEnterToAdd(['etNewQty', 'etNewConcepto', 'etNewMonto'], 'btnEtAddItem');
 
   $('btnEtAddItem').addEventListener('click', () => {
     const draft = state.editTicketDraft;
@@ -2104,7 +2133,6 @@ function openEditMovimientoModal(id) {
   $('editMovIngBox').classList.toggle('hidden', $('editMovTipo').value !== 'Gasto');
 
   $('editMovModal').classList.remove('hidden');
-  $('editMovConcepto').focus();
 }
 
 function initEditMovimientoModal() {
@@ -2389,9 +2417,19 @@ function setPedidoModeUI(active) {
     $(id).classList.toggle('hidden', active);
   });
   if (active) {
-    initDeliveryMap();
     renderPedidoItems();
   }
+}
+
+function openDeliveryMapModal() {
+  $('mapFullscreenModal').classList.remove('hidden');
+  $('mapFormulaPopover').classList.add('hidden');
+  initDeliveryMap();
+}
+
+function closeDeliveryMapModal() {
+  $('mapFullscreenModal').classList.add('hidden');
+  $('mapFormulaPopover').classList.add('hidden');
 }
 
 function initPedidoEntregaControls() {
@@ -2400,6 +2438,15 @@ function initPedidoEntregaControls() {
   $('togglePedidoEntrega').addEventListener('change', (e) => {
     setPedidoModeUI(e.target.checked);
   });
+
+  $('btnOpenDeliveryMap').addEventListener('click', openDeliveryMapModal);
+  $('btnCloseMapModal').addEventListener('click', closeDeliveryMapModal);
+  $('btnFinishMapRoute').addEventListener('click', closeDeliveryMapModal);
+  $('btnMapFormulaInfo').addEventListener('click', () => {
+    $('mapFormulaPopover').classList.toggle('hidden');
+  });
+
+  bindEnterToAdd(['pedidoProdQty'], 'btnAddPedidoItem');
 
   // Asegurar que al cambiar de tipo a Gasto/Merma se desactive visualmente el modo pedido
   [$('btnTipoGasto'), $('btnTipoMerma')].forEach((btn) => {
@@ -2613,8 +2660,10 @@ function setOriginPoint(lat, lng, center = false) {
   if (!map) return;
   state.delivery.origin = { lat, lng };
   state.delivery.originLabel = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  if ($('mapOriginPreview')) $('mapOriginPreview').textContent = state.delivery.originLabel;
   reverseGeocodeShort(lat, lng).then((label) => {
     state.delivery.originLabel = label;
+    if ($('mapOriginPreview')) $('mapOriginPreview').textContent = label;
   });
   if (state.delivery.originMarker) {
     state.delivery.originMarker.setLatLng([lat, lng]);
@@ -2637,9 +2686,11 @@ function setDestPoint(lat, lng, customLabel = '') {
   if (!map) return;
   state.delivery.dest = { lat, lng };
   state.delivery.destLabel = customLabel || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  if ($('deliverySearchInput') && customLabel) $('deliverySearchInput').value = customLabel;
   if (!customLabel) {
     reverseGeocodeShort(lat, lng).then((label) => {
       state.delivery.destLabel = label;
+      if ($('deliverySearchInput')) $('deliverySearchInput').value = label;
     });
   }
   if (state.delivery.destMarker) {
@@ -2720,6 +2771,19 @@ function recalcGasCostOnly() {
 
   $('inputEnvioMonto').value = costo.toFixed(2);
   $('deliveryCostSummary').textContent = `Distancia ${state.delivery.isStreetRoute ? 'por calle' : 'estimada'}: ${km.toFixed(1)} km (${idaVuelta ? `ida y vuelta: ${totalKm.toFixed(1)} km` : 'solo ida'}) · Tasa: $${ratePerKm.toFixed(2)}/km → ${formatMoney(costo)}`;
+
+  if ($('mapDistancePill')) {
+    $('mapDistancePill').classList.remove('hidden');
+    $('mapPillKm').textContent = `${totalKm.toFixed(1)} km${idaVuelta ? ' (i/v)' : ''}`;
+    $('mapPillCost').textContent = formatMoney(costo);
+    $('mapFormulaPopover').innerHTML = `
+      <strong>Cálculo de envío:</strong><br/>
+      • Base (${state.delivery.isStreetRoute ? 'por calle' : 'estimada'}): ${km.toFixed(2)} km<br/>
+      • Factor: ${idaVuelta ? '× 2 (ida y vuelta)' : '× 1 (solo ida)'} = <strong>${totalKm.toFixed(2)} km</strong><br/>
+      • Gasolina: $${precioLitro.toFixed(2)}/L ÷ ${rendimiento} km/L = <strong>$${ratePerKm.toFixed(2)}/km</strong><br/>
+      • Total: ${totalKm.toFixed(2)} × $${ratePerKm.toFixed(2)} = <strong>${formatMoney(costo)}</strong>
+    `;
+  }
   updatePedidoTotalBar();
 }
 
@@ -2953,8 +3017,9 @@ function initGastoTicketMultiControls() {
     $('gtCantidad').value = '';
     $('gtMonto').value = '';
     renderGastoTicketItems();
-    $('gtConcepto').focus();
   });
+
+  bindEnterToAdd(['gtConcepto', 'gtCantidad', 'gtMonto'], 'btnAddGtItem');
 }
 
 function renderGastoTicketItems() {
@@ -3312,7 +3377,6 @@ function openIngredienteModal(ingId = null) {
 
   $('btnDeleteIngrediente').classList.toggle('hidden', !isEdit);
   modal.classList.remove('hidden');
-  $('ingNombre').focus();
 }
 
 function initIngredienteModal() {
@@ -3543,7 +3607,6 @@ function openProductModal(productId = null) {
     : [];
   renderRecipeEditor();
   modal.classList.remove('hidden');
-  $('prodNombre').focus();
 }
 
 function initProductModal() {
@@ -3557,6 +3620,7 @@ function initProductModal() {
   });
 
   $('productSearch').addEventListener('input', renderProductos);
+  bindEnterToAdd(['recipeIngQty'], 'btnAddRecipeItem');
 
   $('btnAddRecipeItem').addEventListener('click', () => {
     const ingId = $('recipeIngSelect').value;

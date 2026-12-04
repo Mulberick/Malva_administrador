@@ -174,23 +174,8 @@
                 <div class="pedido-subblock">
                   <div class="delivery-header-row">
                     <h4>2. Entrega y gasolina</h4>
-                    <div class="map-pin-mode">
-                      <button type="button" class="btn-secondary btn-sm active-view" id="btnPinOrigen">🏠 Origen</button>
-                      <button type="button" class="btn-outline btn-sm" id="btnPinDestino">📍 Destino</button>
-                    </div>
+                    <button type="button" class="btn-primary btn-sm" id="btnOpenDeliveryMap">🗺️ Determinar ruta</button>
                   </div>
-
-                  <div class="delivery-actions-row">
-                    <button type="button" class="btn-outline btn-sm" id="btnUseMyLocation">📍 Mi ubicación</button>
-                    <button type="button" class="btn-outline btn-sm" id="btnSaveOriginBase">💾 Guardar origen base</button>
-                  </div>
-
-                  <div class="delivery-search-row">
-                    <input type="text" id="deliverySearchInput" placeholder="Buscar colonia o dirección destino..." />
-                    <button type="button" class="btn-secondary btn-sm" id="btnSearchAddress">Buscar</button>
-                  </div>
-
-                  <div id="deliveryMap" class="delivery-map"></div>
 
                   <div class="gas-grid">
                     <div class="field">
@@ -212,7 +197,7 @@
                     <span>Ida y vuelta (×2)</span>
                   </label>
                   <p class="muted small-note" id="deliveryCostSummary">
-                    Toca el mapa para marcar el destino de entrega.
+                    Presiona "Determinar ruta" para elegir origen y destino en el mapa.
                   </p>
                 </div>
 
@@ -900,21 +885,37 @@
           </div>
 
           <div class="et-add-box" id="etAddBox">
-            <div class="et-add-venta hidden" id="etAddVentaRow">
-              <select id="etNewProd"></select>
-              <select id="etNewTarifa">
-                <option value="precio_cliente_individual">Cliente · Indiv.</option>
-                <option value="precio_cliente_mayoreo">Cliente · May.</option>
-                <option value="precio_empresa_individual">Empresa · Indiv.</option>
-                <option value="precio_empresa_mayoreo">Empresa · May.</option>
-              </select>
+            <span class="et-add-title">＋ Agregar artículo al ticket</span>
+            <div class="form-grid hidden" id="etAddVentaRow">
+              <div class="field">
+                <label for="etNewProd">Producto</label>
+                <select id="etNewProd"></select>
+              </div>
+              <div class="field">
+                <label for="etNewTarifa">Tarifa</label>
+                <select id="etNewTarifa">
+                  <option value="precio_cliente_individual">Cliente · Indiv.</option>
+                  <option value="precio_cliente_mayoreo">Cliente · May.</option>
+                  <option value="precio_empresa_individual">Empresa · Indiv.</option>
+                  <option value="precio_empresa_mayoreo">Empresa · May.</option>
+                </select>
+              </div>
             </div>
-            <div class="et-add-common">
-              <input type="number" id="etNewQty" min="1" step="1" value="1" placeholder="Cant." aria-label="Cantidad nuevo artículo" />
-              <input type="text" id="etNewConcepto" placeholder="Nuevo artículo..." />
-              <input type="number" id="etNewMonto" step="0.01" min="0" placeholder="$0.00" />
-              <button type="button" class="btn-secondary btn-sm" id="btnEtAddItem">＋</button>
+            <div class="et-add-fields">
+              <div class="field">
+                <label for="etNewQty">Cantidad</label>
+                <input type="number" id="etNewQty" min="0.01" step="any" value="1" />
+              </div>
+              <div class="field">
+                <label for="etNewMonto">Monto ($)</label>
+                <input type="number" id="etNewMonto" step="0.01" min="0" placeholder="0.00" />
+              </div>
+              <div class="field field-full">
+                <label for="etNewConcepto">Concepto</label>
+                <input type="text" id="etNewConcepto" placeholder="Nombre del artículo..." />
+              </div>
             </div>
+            <button type="button" class="btn-secondary btn-sm btn-full" id="btnEtAddItem">＋ Agregar artículo</button>
           </div>
 
           <div id="etItemsList" class="et-items-list"></div>
@@ -1282,6 +1283,42 @@
           <button type="button" class="btn-outline" id="btnPinSwitchLocal">Usar Modo Local</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Mapa Pantalla Completa (estilo Uber / DiDi) -->
+  <div class="map-fullscreen hidden" id="mapFullscreenModal" role="dialog" aria-modal="true" aria-label="Seleccionar ruta de entrega">
+    <div id="deliveryMap" class="map-fullscreen-canvas"></div>
+
+    <div class="map-top-bar">
+      <button type="button" class="map-close-btn" id="btnCloseMapModal" aria-label="Cerrar mapa">✕</button>
+
+      <div class="map-distance-pill hidden" id="mapDistancePill">
+        <div class="map-distance-text">
+          <strong id="mapPillKm">0.0 km</strong>
+          <span id="mapPillCost">$0.00</span>
+        </div>
+        <button type="button" class="map-info-btn" id="btnMapFormulaInfo" aria-label="Ver fórmula de cálculo" title="Ver fórmula">ⓘ</button>
+      </div>
+    </div>
+
+    <div class="map-formula-popover hidden" id="mapFormulaPopover"></div>
+
+    <div class="map-bottom-sheet">
+      <div class="map-sheet-row">
+        <button type="button" class="map-mode-chip active-view" id="btnPinOrigen">🏠 Origen</button>
+        <span class="map-addr-preview" id="mapOriginPreview">Toca el mapa o usa GPS</span>
+        <button type="button" class="btn-outline btn-sm" id="btnUseMyLocation" title="Usar GPS actual">📍 GPS</button>
+        <button type="button" class="btn-outline btn-sm" id="btnSaveOriginBase" title="Guardar como origen base">💾</button>
+      </div>
+
+      <div class="map-sheet-row">
+        <button type="button" class="map-mode-chip" id="btnPinDestino">📍 Destino</button>
+        <input type="text" id="deliverySearchInput" placeholder="¿A dónde vas? Buscar dirección..." />
+        <button type="button" class="btn-secondary btn-sm" id="btnSearchAddress">Ir</button>
+      </div>
+
+      <button type="button" class="btn-primary btn-lg" id="btnFinishMapRoute">✓ Terminar</button>
     </div>
   </div>
 
