@@ -609,16 +609,17 @@ function initForm() {
 
     setDeviceResponsable(responsable);
 
+    const generarTicketVenta = tipo === 'Venta' && $('toggleVentaTicket')?.checked;
     const noTicket =
       tipo === 'Gasto'
         ? $('inputNoTicket').value.trim()
-        : tipo === 'Venta'
+        : generarTicketVenta
           ? nextSequentialId('VTA', state.movimientos, 'no_ticket')
           : '';
     const tienda =
       tipo === 'Gasto'
         ? $('inputTienda').value.trim()
-        : tipo === 'Venta'
+        : generarTicketVenta
           ? 'Venta directa'
           : '';
     const ingredienteId = tipo === 'Gasto' ? $('inputGastoIngrediente').value : '';
