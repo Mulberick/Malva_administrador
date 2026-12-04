@@ -2066,10 +2066,14 @@ function initDeliveryMap() {
     } catch {
       savedOrigin = null;
     }
-    const start = savedOrigin || { lat: 20.6597, lng: -103.3496 };
+    const start = savedOrigin || { lat: 24.8091, lng: -107.3940 }; // Culiacán, Sinaloa
     const map = L.map('deliveryMap').setView([start.lat, start.lng], 12);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-      attribution: 'Tiles &copy; Esri',
+    const isLocalFile = window.location.protocol === 'file:';
+    const tileUrl = isLocalFile
+      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    L.tileLayer(tileUrl, {
+      attribution: isLocalFile ? 'Tiles &copy; Esri' : '&copy; OpenStreetMap',
       maxZoom: 19,
     }).addTo(map);
 
