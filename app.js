@@ -90,6 +90,7 @@ const state = {
   productos: [],
   ingredientes: [],
   recetas: [],
+  entregas: [],
   draftRecipeItems: [],
   pedidoItems: [],
   delivery: {
@@ -258,6 +259,7 @@ function saveLocalData() {
       productos: state.productos,
       ingredientes: state.ingredientes,
       recetas: state.recetas,
+      entregas: state.entregas,
       catalogos: state.catalogos,
     })
   );
@@ -273,6 +275,7 @@ function loadLocalData() {
       state.productos = parsed.productos || structuredClone(DEFAULT_PRODUCTS);
       state.ingredientes = parsed.ingredientes || structuredClone(DEFAULT_INGREDIENTES);
       state.recetas = parsed.recetas || [];
+      state.entregas = parsed.entregas || [];
       state.catalogos = parsed.catalogos || structuredClone(DEFAULT_CATALOGOS);
       return;
     } catch {
@@ -332,6 +335,7 @@ async function fetchFromSheet() {
     const rawIngs = (data.ingredientes || []).filter((r) => hasId(r, 'id'));
     state.ingredientes = rawIngs.length ? rawIngs : structuredClone(DEFAULT_INGREDIENTES);
     state.recetas = (data.recetas || []).filter((r) => hasId(r, 'id_receta'));
+    state.entregas = (data.entregas || []).filter((r) => hasId(r, 'id_entrega'));
     if (data.catalogos) {
       state.catalogos = {
         categoriasVenta: data.catalogos.categoriasVenta?.length ? data.catalogos.categoriasVenta : DEFAULT_CATALOGOS.categoriasVenta,
@@ -2381,14 +2385,46 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
     });
   }
 
+  const prodTotal = state.pedidoItems.reduce((s, i) => s + i.precioUnit * i.cantidad, 0);
+  const hasDeliveryData = envioMonto > 0 || Boolean(state.delivery.dest);
+  let entrega = null;
+
+  if (hasDeliveryData) {
+    const o = state.delivery.origin;
+    const d = state.delivery.dest;
+    const nowTime = new Date().toTimeString().slice(0, 8);
+    entrega = {
+      id_entrega: nextSequentialId('ENT', state.entregas, 'id_entrega'),
+      no_ticket: pedidoId,
+      fecha,
+      hora: nowTime,
+      responsable,
+      direccion_origen: state.delivery.originLabel || '',
+      coords_origen: o ? `${o.lat.toFixed(6)}, ${o.lng.toFixed(6)}` : '',
+      direccion_destino: state.delivery.destLabel || '',
+      coords_destino: d ? `${d.lat.toFixed(6)}, ${d.lng.toFixed(6)}` : '',
+      distancia_km: Number((state.delivery.distanceKm || 0).toFixed(2)),
+      ida_y_vuelta: $('gasIdaVuelta').checked ? 'Sí' : 'No',
+      precio_gasolina_l: parseFloat($('gasPrecioLitro').value) || 0,
+      rendimiento_km_l: parseFloat($('gasRendimiento').value) || 0,
+      costo_envio: Number(envioMonto.toFixed(2)),
+      total_pedido: Number((prodTotal + envioMonto).toFixed(2)),
+      productos_resumen: state.pedidoItems
+        .map((i) => `${i.cantidad}x ${i.nombre}`)
+        .join(', '),
+      notas,
+    };
+  }
+
   const btn = $('btnSubmitMovimiento');
   btn.disabled = true;
   btn.textContent = 'Guardando pedido...';
 
   try {
-    await postToSheet({ action: 'addMovimientosBatch', movimientos: movs, cuotas });
+    await postToSheet({ action: 'addMovimientosBatch', movimientos: movs, cuotas, entrega });
     state.movimientos.unshift(...movs.reverse());
     state.pagosMeses.push(...cuotas);
+    if (entrega) state.entregas.push(entrega);
     if (!state.scriptUrl) saveLocalData();
 
     state.pedidoItems = [];

@@ -23,6 +23,7 @@ const SHEETS = {
   COSTEO: 'Costeo_Productos',
   GRAFICAS: 'Graficas',
   REGISTRO: 'Registro_Rapido',
+  ENTREGAS: 'Entregas',
 };
 
 function onOpen() {
@@ -148,6 +149,7 @@ function setup() {
   ensureProductosSheet(ss);
   ensureIngredientesSheet(ss);
   ensureRecetasSheet(ss);
+  ensureEntregasSheet(ss);
   applyDataValidations(ss);
   buildCosteoSheet(ss);
   buildGraficasSheet(ss);
@@ -760,6 +762,28 @@ function ensureRecetasSheet(ss) {
   ]);
 }
 
+function ensureEntregasSheet(ss) {
+  return ensureSheet(ss, SHEETS.ENTREGAS, [
+    'id_entrega',
+    'no_ticket',
+    'fecha',
+    'hora',
+    'responsable',
+    'direccion_origen',
+    'coords_origen',
+    'direccion_destino',
+    'coords_destino',
+    'distancia_km',
+    'ida_y_vuelta',
+    'precio_gasolina_l',
+    'rendimiento_km_l',
+    'costo_envio',
+    'total_pedido',
+    'productos_resumen',
+    'notas',
+  ]);
+}
+
 function ensureProductosSheet(ss) {
   const prodSheet = ensureSheet(ss, SHEETS.PRODUCTOS, [
     'id',
@@ -813,6 +837,7 @@ function doGet(e) {
       ensureProductosSheet(ss);
       ensureIngredientesSheet(ss);
       ensureRecetasSheet(ss);
+      ensureEntregasSheet(ss);
       return jsonResponse({
         ok: true,
         movimientos: readTable(SHEETS.MOVIMIENTOS),
@@ -823,6 +848,7 @@ function doGet(e) {
         productos: readTable(SHEETS.PRODUCTOS),
         ingredientes: readTable(SHEETS.INGREDIENTES),
         recetas: readTable(SHEETS.RECETAS),
+        entregas: readTable(SHEETS.ENTREGAS),
         catalogos: readCatalogos(),
       });
     }
@@ -879,6 +905,29 @@ function doPost(e) {
           ]);
         });
       }
+      if (body.entrega) {
+        const e = body.entrega;
+        const entSheet = ensureEntregasSheet(ss);
+        entSheet.appendRow([
+          e.id_entrega || nextSeqId(entSheet, 'ENT'),
+          e.no_ticket || '',
+          e.fecha || '',
+          e.hora || '',
+          e.responsable || '',
+          e.direccion_origen || '',
+          e.coords_origen || '',
+          e.direccion_destino || '',
+          e.coords_destino || '',
+          e.distancia_km || 0,
+          e.ida_y_vuelta || 'Sí',
+          e.precio_gasolina_l || 0,
+          e.rendimiento_km_l || 0,
+          e.costo_envio || 0,
+          e.total_pedido || 0,
+          e.productos_resumen || '',
+          e.notas || '',
+        ]);
+      }
       return jsonResponse({ ok: true });
     }
 
@@ -921,6 +970,29 @@ function doPost(e) {
             Boolean(c.pagada),
           ]);
         });
+      }
+      if (body.entrega) {
+        const e = body.entrega;
+        const entSheet = ensureEntregasSheet(ss);
+        entSheet.appendRow([
+          e.id_entrega || nextSeqId(entSheet, 'ENT'),
+          e.no_ticket || '',
+          e.fecha || '',
+          e.hora || '',
+          e.responsable || '',
+          e.direccion_origen || '',
+          e.coords_origen || '',
+          e.direccion_destino || '',
+          e.coords_destino || '',
+          e.distancia_km || 0,
+          e.ida_y_vuelta || 'Sí',
+          e.precio_gasolina_l || 0,
+          e.rendimiento_km_l || 0,
+          e.costo_envio || 0,
+          e.total_pedido || 0,
+          e.productos_resumen || '',
+          e.notas || '',
+        ]);
       }
       return jsonResponse({ ok: true });
     }
