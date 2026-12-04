@@ -2117,23 +2117,28 @@ function renderRecipeEditor() {
   if (!state.draftRecipeItems.length) {
     listEl.innerHTML = `<p class="muted small-note">Sin ingredientes asignados aún en esta receta.</p>`;
   } else {
-    listEl.innerHTML = state.draftRecipeItems
-      .map((item, idx) => {
-        const ing = state.ingredientes.find((i) => String(i.id) === String(item.id_ingrediente));
-        const stats = getIngredientStats(item.id_ingrediente);
-        const subCost = (Number(item.cantidad_receta) || 0) * stats.costoPromedio;
-        totalCost += subCost;
-        return `
-          <div class="recipe-item-row">
-            <span>${escapeHtml(ing?.nombre || 'Ingrediente')} · <strong>${item.cantidad_receta} ${escapeHtml(stats.unidad)}</strong></span>
-            <span>
-              <strong>${formatMoney(subCost)}</strong>
-              <button type="button" data-remove-recipe-idx="${idx}" aria-label="Quitar">✕</button>
-            </span>
-          </div>
-        `;
-      })
-      .join('');
+    listEl.innerHTML =
+      state.draftRecipeItems
+        .map((item, idx) => {
+          const ing = state.ingredientes.find((i) => String(i.id) === String(item.id_ingrediente));
+          const stats = getIngredientStats(item.id_ingrediente);
+          const subCost = (Number(item.cantidad_receta) || 0) * stats.costoPromedio;
+          totalCost += subCost;
+          return `
+            <div class="recipe-item-row">
+              <span>${escapeHtml(ing?.nombre || 'Ingrediente')} · <strong>${item.cantidad_receta} ${escapeHtml(stats.unidad)}</strong></span>
+              <span>
+                <strong>${formatMoney(subCost)}</strong>
+                <button type="button" data-remove-recipe-idx="${idx}" aria-label="Quitar">✕</button>
+              </span>
+            </div>
+          `;
+        })
+        .join('') +
+      `<div class="recipe-item-row" style="background: var(--malva-soft); font-weight: 700;">
+        <span>Total (${state.draftRecipeItems.length} ing.)</span>
+        <strong>${formatMoney(totalCost)}</strong>
+      </div>`;
 
     listEl.querySelectorAll('[data-remove-recipe-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {
