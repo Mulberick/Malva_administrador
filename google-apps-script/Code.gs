@@ -31,6 +31,7 @@ function onOpen() {
     .addItem('Configurar selects, costeo y gráficas', 'setup')
     .addItem('Actualizar tablas de Costeo', 'refreshCosteoSheet')
     .addItem('Actualizar hoja de Gráficas', 'refreshGraficasSheet')
+    .addItem('Renumerar IDs existentes (1, 2, 3...)', 'renumerarIds')
     .addToUi();
 }
 
@@ -159,6 +160,55 @@ function refreshCosteoSheet() {
 
 function refreshGraficasSheet() {
   buildGraficasSheet(SpreadsheetApp.getActiveSpreadsheet());
+}
+
+function renumerarIds() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+  const cuotasSheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
+  const prodSheet = ss.getSheetByName(SHEETS.PRODUCTOS);
+  const ingSheet = ss.getSheetByName(SHEETS.INGREDIENTES);
+  const recSheet = ss.getSheetByName(SHEETS.RECETAS);
+
+  const mapIds = (sheet, prefix) => {
+    const map = {};
+    if (!sheet || sheet.getLastRow() <= 1) return map;
+    const vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+    let seq = 1;
+    const updated = vals.map((r) => {
+      const oldId = String(r[0] || '').trim();
+      if (!oldId) return [''];
+      const newId = `${prefix}-${seq++}`;
+      map[oldId] = newId;
+      return [newId];
+    });
+    sheet.getRange(2, 1, updated.length, 1).setValues(updated);
+    return map;
+  };
+
+  const replaceRefs = (sheet, colNum, map) => {
+    if (!sheet || sheet.getLastRow() <= 1) return;
+    const range = sheet.getRange(2, colNum, sheet.getLastRow() - 1, 1);
+    const vals = range.getValues().map((r) => {
+      const oldVal = String(r[0] || '').trim();
+      return [map[oldVal] || r[0]];
+    });
+    range.setValues(vals);
+  };
+
+  const movMap = mapIds(movSheet, 'MOV');
+  const prodMap = mapIds(prodSheet, 'PROD');
+  const ingMap = mapIds(ingSheet, 'ING');
+  mapIds(cuotasSheet, 'CUO');
+  mapIds(recSheet, 'REC');
+
+  replaceRefs(cuotasSheet, 2, movMap);
+  replaceRefs(movSheet, 14, ingMap);
+  replaceRefs(recSheet, 2, prodMap);
+  replaceRefs(recSheet, 3, ingMap);
+
+  buildCosteoSheet(ss);
+  buildGraficasSheet(ss);
 }
 
 function ensureMovimientosExtraColumns(movSheet) {
