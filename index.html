@@ -757,6 +757,25 @@
             <h4>Artículos del ticket</h4>
             <strong id="etTotalBadge">Total: $0.00</strong>
           </div>
+
+          <div class="et-add-box" id="etAddBox">
+            <div class="et-add-venta hidden" id="etAddVentaRow">
+              <select id="etNewProd"></select>
+              <select id="etNewTarifa">
+                <option value="precio_cliente_individual">Cliente · Indiv.</option>
+                <option value="precio_cliente_mayoreo">Cliente · May.</option>
+                <option value="precio_empresa_individual">Empresa · Indiv.</option>
+                <option value="precio_empresa_mayoreo">Empresa · May.</option>
+              </select>
+            </div>
+            <div class="et-add-common">
+              <input type="number" id="etNewQty" min="1" step="1" value="1" placeholder="Cant." aria-label="Cantidad nuevo artículo" />
+              <input type="text" id="etNewConcepto" placeholder="Nuevo artículo..." />
+              <input type="number" id="etNewMonto" step="0.01" min="0" placeholder="$0.00" />
+              <button type="button" class="btn-secondary btn-sm" id="btnEtAddItem">＋</button>
+            </div>
+          </div>
+
           <div id="etItemsList" class="et-items-list"></div>
         </div>
 

@@ -1076,6 +1076,19 @@ function initTicketModal() {
   });
 }
 
+function parseTicketItemQty(item) {
+  if (item.tipo === 'Venta') {
+    const m = String(item.concepto || '').match(/^(\d+)\s*x\s+(.+)$/i);
+    if (m) {
+      const q = Math.max(1, parseInt(m[1], 10) || 1);
+      return { qty: q, baseName: m[2].trim(), unitPrice: (Number(item.monto_total) || 0) / q };
+    }
+    return { qty: 1, baseName: String(item.concepto || '').trim(), unitPrice: Number(item.monto_total) || 0 };
+  }
+  const q = Number(item.cantidad) > 0 ? Number(item.cantidad) : 1;
+  return { qty: q, baseName: String(item.concepto || '').trim(), unitPrice: 0 };
+}
+
 function renderEditTicketItems() {
   const draft = state.editTicketDraft;
   if (!draft) return;
@@ -1089,8 +1102,10 @@ function renderEditTicketItems() {
     listEl.innerHTML = draft.items
       .map((item, idx) => {
         total += Number(item.monto_total) || 0;
+        const qtyVal = item._qty ?? 1;
         return `
           <div class="et-item-row">
+            <input type="number" step="any" min="0.01" data-et-qty="${idx}" value="${qtyVal}" title="Cantidad" required />
             <input type="text" data-et-concepto="${idx}" value="${escapeHtml(item.concepto)}" required />
             <input type="number" step="0.01" min="0.01" data-et-monto="${idx}" value="${Number(item.monto_total) || 0}" required />
             <button type="button" class="btn-outline btn-sm" data-et-remove="${idx}" title="Quitar artículo">✕</button>
@@ -1099,15 +1114,45 @@ function renderEditTicketItems() {
       })
       .join('');
 
+    listEl.querySelectorAll('[data-et-qty]').forEach((inp) => {
+      inp.addEventListener('input', (e) => {
+        const idx = Number(e.target.dataset.etQty);
+        const item = draft.items[idx];
+        const newQty = Math.max(0.01, parseFloat(e.target.value) || 1);
+        item._qty = newQty;
+
+        if (draft.tipo === 'Venta' && !String(item.concepto || '').startsWith('Envío')) {
+          const intQty = Math.max(1, Math.round(newQty));
+          item.concepto = intQty > 1 ? `${intQty}x ${item._baseName}` : item._baseName;
+          const conceptoInp = listEl.querySelector(`[data-et-concepto="${idx}"]`);
+          if (conceptoInp) conceptoInp.value = item.concepto;
+          if (item._unitPrice > 0) {
+            item.monto_total = Number((item._unitPrice * intQty).toFixed(2));
+            const montoInp = listEl.querySelector(`[data-et-monto="${idx}"]`);
+            if (montoInp) montoInp.value = item.monto_total;
+          }
+        } else {
+          item.cantidad = newQty;
+        }
+        const newSum = draft.items.reduce((s, it) => s + (Number(it.monto_total) || 0), 0);
+        $('etTotalBadge').textContent = `Total: ${formatMoney(newSum)}`;
+      });
+    });
+
     listEl.querySelectorAll('[data-et-concepto]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
-        draft.items[Number(e.target.dataset.etConcepto)].concepto = e.target.value;
+        const idx = Number(e.target.dataset.etConcepto);
+        draft.items[idx].concepto = e.target.value;
+        draft.items[idx]._baseName = e.target.value.replace(/^\d+\s*x\s+/i, '').trim();
       });
     });
 
     listEl.querySelectorAll('[data-et-monto]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
-        draft.items[Number(e.target.dataset.etMonto)].monto_total = parseFloat(e.target.value) || 0;
+        const idx = Number(e.target.dataset.etMonto);
+        const item = draft.items[idx];
+        item.monto_total = parseFloat(e.target.value) || 0;
+        if (item._qty > 0) item._unitPrice = item.monto_total / item._qty;
         const newSum = draft.items.reduce((s, it) => s + (Number(it.monto_total) || 0), 0);
         $('etTotalBadge').textContent = `Total: ${formatMoney(newSum)}`;
       });
@@ -1117,7 +1162,7 @@ function renderEditTicketItems() {
       btn.addEventListener('click', () => {
         const idx = Number(btn.dataset.etRemove);
         const [removed] = draft.items.splice(idx, 1);
-        if (removed) draft.deletedIds.push(String(removed.id));
+        if (removed && !removed._isNew) draft.deletedIds.push(String(removed.id));
         renderEditTicketItems();
       });
     });
@@ -1126,11 +1171,34 @@ function renderEditTicketItems() {
   $('etTotalBadge').textContent = `Total: ${formatMoney(total)}`;
 }
 
+function applyEtNewProductAutofill() {
+  const prodId = $('etNewProd').value;
+  if (!prodId) return;
+  const prod = state.productos.find((p) => String(p.id) === String(prodId));
+  if (!prod) return;
+
+  const tarifaKey = $('etNewTarifa').value;
+  const qty = Math.max(1, parseInt($('etNewQty').value, 10) || 1);
+  const price = Number(prod[tarifaKey]) || 0;
+  $('etNewConcepto').value = qty > 1 ? `${qty}x ${prod.nombre}` : prod.nombre;
+  if (price > 0) $('etNewMonto').value = (price * qty).toFixed(2);
+}
+
 function openEditTicketModal(t) {
   const first = t.items[0] || {};
   state.editTicketDraft = {
+    tipo: t.tipo || first.tipo || 'Gasto',
     oldTicket: t.ticket !== 'S/N' ? t.ticket : '',
-    items: t.items.map((m) => ({ ...m })),
+    items: t.items.map((m) => {
+      const parsed = parseTicketItemQty(m);
+      return {
+        ...m,
+        _qty: parsed.qty,
+        _baseName: parsed.baseName,
+        _unitPrice: parsed.unitPrice,
+        _isNew: false,
+      };
+    }),
     deletedIds: [],
   };
 
@@ -1150,6 +1218,19 @@ function openEditTicketModal(t) {
 
   $('etEstado').value = first.estado || 'Pagado';
 
+  const isVenta = state.editTicketDraft.tipo === 'Venta';
+  $('etAddVentaRow').classList.toggle('hidden', !isVenta);
+  if (isVenta) {
+    $('etNewProd').innerHTML =
+      `<option value="">— Artículo manual —</option>` +
+      state.productos
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
+        .join('');
+  }
+  $('etNewQty').value = '1';
+  $('etNewConcepto').value = '';
+  $('etNewMonto').value = '';
+
   renderEditTicketItems();
   $('editTicketModal').classList.remove('hidden');
 }
@@ -1160,6 +1241,59 @@ function initEditTicketModal() {
   $('btnCancelEditTicket').addEventListener('click', () => modal.classList.add('hidden'));
   modal.addEventListener('click', (e) => {
     if (e.target === modal) modal.classList.add('hidden');
+  });
+
+  ['etNewProd', 'etNewTarifa', 'etNewQty'].forEach((id) => {
+    $(id).addEventListener('change', applyEtNewProductAutofill);
+    $(id).addEventListener('input', applyEtNewProductAutofill);
+  });
+
+  $('btnEtAddItem').addEventListener('click', () => {
+    const draft = state.editTicketDraft;
+    if (!draft) return;
+
+    const qty = Math.max(0.01, parseFloat($('etNewQty').value) || 1);
+    const concepto = $('etNewConcepto').value.trim();
+    const monto = parseFloat($('etNewMonto').value);
+    if (!concepto || !monto || monto <= 0) {
+      showToast('Escribe el concepto y un monto mayor a 0.');
+      return;
+    }
+
+    const parsed = parseTicketItemQty({ tipo: draft.tipo, concepto, monto_total: monto, cantidad: qty });
+    const defaultCat =
+      draft.tipo === 'Venta'
+        ? state.catalogos.categoriasVenta?.[0] || 'Venta de producto'
+        : state.catalogos.categoriasGasto?.[0] || 'Insumos / Ingredientes';
+
+    draft.items.push({
+      id: nextSequentialId('MOV', [...state.movimientos, ...draft.items], 'id'),
+      fecha: $('etFecha').value || todayISO(),
+      tipo: draft.tipo,
+      concepto,
+      categoria: defaultCat,
+      monto_total: Number(monto.toFixed(2)),
+      metodo_pago: $('etMetodo').value,
+      meses: 1,
+      responsable: $('etResponsable').value,
+      estado: $('etEstado').value,
+      notas: draft.oldTicket ? `${draft.oldTicket}` : '',
+      no_ticket: $('etNoTicket').value.trim(),
+      tienda: $('etTienda').value.trim(),
+      ingrediente_id: '',
+      cantidad: draft.tipo === 'Gasto' ? qty : 0,
+      unidad: '',
+      _qty: parsed.qty,
+      _baseName: parsed.baseName,
+      _unitPrice: parsed.unitPrice,
+      _isNew: true,
+    });
+
+    if ($('etNewProd')) $('etNewProd').value = '';
+    $('etNewQty').value = '1';
+    $('etNewConcepto').value = '';
+    $('etNewMonto').value = '';
+    renderEditTicketItems();
   });
 
   $('editTicketForm').addEventListener('submit', async (e) => {
@@ -1174,17 +1308,23 @@ function initEditTicketModal() {
     const metodoPago = $('etMetodo').value;
     const estado = $('etEstado').value;
 
-    const updatedMovs = draft.items.map((item) => ({
-      ...item,
-      no_ticket: noTicket,
-      tienda,
-      fecha,
-      responsable,
-      metodo_pago: metodoPago,
-      estado,
-      concepto: String(item.concepto || '').trim() || 'Artículo',
-      monto_total: Number((Number(item.monto_total) || 0).toFixed(2)),
-    }));
+    const cleanMov = (item) => {
+      const { _qty, _baseName, _unitPrice, _isNew, ...rest } = item;
+      return {
+        ...rest,
+        no_ticket: noTicket,
+        tienda,
+        fecha,
+        responsable,
+        metodo_pago: metodoPago,
+        estado,
+        concepto: String(item.concepto || '').trim() || 'Artículo',
+        monto_total: Number((Number(item.monto_total) || 0).toFixed(2)),
+      };
+    };
+
+    const updatedMovs = draft.items.filter((i) => !i._isNew).map(cleanMov);
+    const addedMovs = draft.items.filter((i) => i._isNew).map(cleanMov);
 
     const btn = $('btnSaveEditTicket');
     btn.disabled = true;
@@ -1193,6 +1333,7 @@ function initEditTicketModal() {
       await postToSheet({
         action: 'updateTicket',
         updatedMovs,
+        addedMovs,
         deletedIds: draft.deletedIds,
         oldTicket: draft.oldTicket,
         newTicket: noTicket,
@@ -1200,9 +1341,12 @@ function initEditTicketModal() {
 
       const delSet = new Set(draft.deletedIds);
       const updMap = new Map(updatedMovs.map((m) => [String(m.id), m]));
-      state.movimientos = state.movimientos
-        .filter((m) => !delSet.has(String(m.id)))
-        .map((m) => updMap.get(String(m.id)) || m);
+      state.movimientos = [
+        ...addedMovs,
+        ...state.movimientos
+          .filter((m) => !delSet.has(String(m.id)))
+          .map((m) => updMap.get(String(m.id)) || m),
+      ];
       state.pagosMeses = state.pagosMeses.filter((c) => !delSet.has(String(c.id_movimiento)));
 
       if (draft.oldTicket && noTicket && draft.oldTicket !== noTicket) {

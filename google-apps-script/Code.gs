@@ -1118,6 +1118,28 @@ function doPost(e) {
         });
       }
 
+      const addedMovs = Array.isArray(body.addedMovs) ? body.addedMovs : [];
+      addedMovs.forEach((mov) => {
+        movSheet.appendRow([
+          mov.id,
+          mov.fecha,
+          mov.tipo,
+          mov.concepto,
+          mov.categoria,
+          mov.monto_total,
+          mov.metodo_pago,
+          mov.meses,
+          mov.responsable,
+          mov.estado,
+          mov.notas || '',
+          mov.no_ticket || '',
+          mov.tienda || '',
+          mov.ingrediente_id || '',
+          mov.cantidad || 0,
+          mov.unidad || '',
+        ]);
+      });
+
       if (body.oldTicket && body.newTicket && body.oldTicket !== body.newTicket) {
         const entSheet = ss.getSheetByName(SHEETS.ENTREGAS);
         if (entSheet && entSheet.getLastRow() > 1) {

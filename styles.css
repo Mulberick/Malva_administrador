@@ -1615,14 +1615,40 @@ select:focus {
 
 .et-item-row {
   display: grid;
-  grid-template-columns: 1fr 110px auto;
-  gap: 8px;
+  grid-template-columns: 64px 1fr 100px auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.et-add-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.et-add-venta {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 6px;
+}
+
+.et-add-common {
+  display: grid;
+  grid-template-columns: 64px 1fr 95px auto;
+  gap: 6px;
   align-items: center;
 }
 
 @media (max-width: 700px) {
-  .et-item-row {
-    grid-template-columns: 1fr 90px auto;
+  .et-item-row,
+  .et-add-common {
+    grid-template-columns: 56px 1fr 82px auto;
+  }
+  .et-add-venta {
+    grid-template-columns: 1fr;
   }
   .pedido-add-row {
     grid-template-columns: 1fr 1fr;
