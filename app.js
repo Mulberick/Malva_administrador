@@ -99,6 +99,8 @@ const state = {
     routeLine: null,
     origin: null,
     dest: null,
+    originLabel: '',
+    destLabel: '',
     pinMode: 'origin',
     distanceKm: 0,
     isStreetRoute: false,
@@ -2111,10 +2113,32 @@ function initDeliveryMap() {
   setTimeout(() => state.delivery.map?.invalidateSize(), 150);
 }
 
+async function reverseGeocodeShort(lat, lng) {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=17`
+    );
+    const data = await res.json();
+    const a = data.address || {};
+    const parts = [
+      a.road ? `${a.road}${a.house_number ? ` ${a.house_number}` : ''}` : '',
+      a.neighbourhood || a.suburb || '',
+      a.city || a.town || '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(', ') : `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  } catch {
+    return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  }
+}
+
 function setOriginPoint(lat, lng, center = false) {
   const map = state.delivery.map;
   if (!map) return;
   state.delivery.origin = { lat, lng };
+  state.delivery.originLabel = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  reverseGeocodeShort(lat, lng).then((label) => {
+    state.delivery.originLabel = label;
+  });
   if (state.delivery.originMarker) {
     state.delivery.originMarker.setLatLng([lat, lng]);
   } else {
@@ -2131,10 +2155,16 @@ function setOriginPoint(lat, lng, center = false) {
   if (state.delivery.dest) calculateDeliveryDistance();
 }
 
-function setDestPoint(lat, lng) {
+function setDestPoint(lat, lng, customLabel = '') {
   const map = state.delivery.map;
   if (!map) return;
   state.delivery.dest = { lat, lng };
+  state.delivery.destLabel = customLabel || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  if (!customLabel) {
+    reverseGeocodeShort(lat, lng).then((label) => {
+      state.delivery.destLabel = label;
+    });
+  }
   if (state.delivery.destMarker) {
     state.delivery.destMarker.setLatLng([lat, lng]);
   } else {
@@ -2230,8 +2260,8 @@ async function searchDeliveryAddress() {
     }
     const lat = parseFloat(data[0].lat);
     const lng = parseFloat(data[0].lon);
-    setDestPoint(lat, lng);
-    state.delivery.map?.setView([lat, lng], 14);
+    setDestPoint(lat, lng, q);
+    state.delivery.map?.setView([lat, lng], 15);
   } catch {
     showToast('No se pudo buscar la dirección.');
   }
@@ -2303,6 +2333,10 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
   if (envioMonto > 0) {
     const movId = nextSequentialId('MOV', [...state.movimientos, ...movs], 'id');
     const kmTxt = state.delivery.distanceKm > 0 ? `${state.delivery.distanceKm.toFixed(1)} km` : 'Entrega';
+    const routeTxt =
+      state.delivery.originLabel && state.delivery.destLabel
+        ? ` · De: ${state.delivery.originLabel} → A: ${state.delivery.destLabel}`
+        : '';
     movs.push({
       id: movId,
       fecha,
@@ -2314,7 +2348,7 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
       meses: 1,
       responsable,
       estado,
-      notas: `${pedidoId} · ${kmTxt}${notas ? ` · ${notas}` : ''}`,
+      notas: `${pedidoId} · ${kmTxt}${routeTxt}${notas ? ` · ${notas}` : ''}`,
       no_ticket: '',
       tienda: '',
       ingrediente_id: '',
