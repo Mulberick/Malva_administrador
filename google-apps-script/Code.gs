@@ -371,24 +371,48 @@ function buildGraficasSheet(ss) {
   sheet.clear();
   sheet.getCharts().forEach((ch) => sheet.removeChart(ch));
 
-  sheet.getRange('A1').setValue('DASHBOARD DE GRÁFICAS — MALVA').setFontSize(14).setFontWeight('bold').setFontColor('#4D1D20');
+  const currentYear = new Date().getFullYear();
+  const yearsSet = new Set([String(currentYear)]);
+  readTable(SHEETS.MOVIMIENTOS).forEach((m) => {
+    const y = String(m.fecha || '').slice(0, 4);
+    if (/^\d{4}$/.test(y)) yearsSet.add(y);
+  });
+  const yearsList = ['Todos', ...Array.from(yearsSet).sort().reverse()];
 
-  // 1. Resumen Mensual (12 meses del año actual)
-  const year = new Date().getFullYear();
-  sheet.getRange('A3').setValue(`Resumen Mensual (${year})`).setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('A1').setValue('DASHBOARD DE GRÁFICAS — MALVA').setFontSize(14).setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('A2').setValue('Año a graficar:').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('B2')
+    .setValue(String(currentYear))
+    .setBackground('#FFFDF9')
+    .setFontWeight('bold')
+    .setBorder(true, true, true, true, true, true)
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(yearsList, true).build());
+
+  // 1. Resumen Mensual (Ene - Dic según selector B2, o Todos los años agrupados)
+  const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  sheet.getRange('A3').setValue('Resumen Mensual').setFontWeight('bold').setFontColor('#4D1D20');
   sheet.getRange('A4:F4').setValues([['Mes', 'Ventas', 'Gastos', 'Ganancia Neta', 'Muestras', 'Merma']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
   for (let m = 1; m <= 12; m++) {
     const r = 4 + m;
-    const ym = `${year}-${String(m).padStart(2, '0')}`;
-    const nextYm = m === 12 ? `${year + 1}-01-01` : `${year}-${String(m + 1).padStart(2, '0')}-01`;
-    sheet.getRange(r, 1).setValue(ym);
-    sheet.getRange(r, 2).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
-    sheet.getRange(r, 3).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
+    const mm = String(m).padStart(2, '0');
+    const nextStart = m === 12 ? '($B$2+1)&"-01-01"' : `$B$2&"-${String(m + 1).padStart(2, '0')}-01"`;
+    const curStart = `$B$2&"-${mm}-01"`;
+
+    sheet.getRange(r, 1).setValue(monthNames[m - 1]);
+    sheet.getRange(r, 2).setFormula(`=IF($B$2="Todos",SUMPRODUCT((IFERROR(MONTH(Movimientos!$B$2:$B),0)=${m})*(Movimientos!$C$2:$C="Venta")*IFERROR(VALUE(Movimientos!$F$2:$F),0)),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$B$2:$B,">="&${curStart},Movimientos!$B$2:$B,"<"&${nextStart}))`);
+    sheet.getRange(r, 3).setFormula(`=IF($B$2="Todos",SUMPRODUCT((IFERROR(MONTH(Movimientos!$B$2:$B),0)=${m})*(Movimientos!$C$2:$C="Gasto")*IFERROR(VALUE(Movimientos!$F$2:$F),0)),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$B$2:$B,">="&${curStart},Movimientos!$B$2:$B,"<"&${nextStart}))`);
     sheet.getRange(r, 4).setFormula(`=B${r}-C${r}`);
-    sheet.getRange(r, 5).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Muestra",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
-    sheet.getRange(r, 6).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Merma",Movimientos!$B$2:$B,">=${ym}-01",Movimientos!$B$2:$B,"<${nextYm}")`);
+    sheet.getRange(r, 5).setFormula(`=IF($B$2="Todos",SUMPRODUCT((IFERROR(MONTH(Movimientos!$B$2:$B),0)=${m})*(Movimientos!$C$2:$C="Muestra")*IFERROR(VALUE(Movimientos!$F$2:$F),0)),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Muestra",Movimientos!$B$2:$B,">="&${curStart},Movimientos!$B$2:$B,"<"&${nextStart}))`);
+    sheet.getRange(r, 6).setFormula(`=IF($B$2="Todos",SUMPRODUCT((IFERROR(MONTH(Movimientos!$B$2:$B),0)=${m})*(Movimientos!$C$2:$C="Merma")*IFERROR(VALUE(Movimientos!$F$2:$F),0)),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Merma",Movimientos!$B$2:$B,">="&${curStart},Movimientos!$B$2:$B,"<"&${nextStart}))`);
   }
-  sheet.getRange('B5:F16').setNumberFormat('$#,##0.00');
+  sheet.getRange('A17:F17').setBackground('#F3E6E3').setFontWeight('bold');
+  sheet.getRange('A17').setValue('TOTAL');
+  sheet.getRange('B17').setFormula('=SUM(B5:B16)');
+  sheet.getRange('C17').setFormula('=SUM(C5:C16)');
+  sheet.getRange('D17').setFormula('=SUM(D5:D16)');
+  sheet.getRange('E17').setFormula('=SUM(E5:E16)');
+  sheet.getRange('F17').setFormula('=SUM(F5:F16)');
+  sheet.getRange('B5:F17').setNumberFormat('$#,##0.00');
 
   // 2. Gastos por Categoría (Cols H:I)
   sheet.getRange('H3').setValue('Gastos por Categoría').setFontWeight('bold').setFontColor('#4D1D20');
@@ -398,7 +422,7 @@ function buildGraficasSheet(ss) {
   cats.forEach((cat, idx) => {
     const r = 5 + idx;
     sheet.getRange(r, 8).setValue(cat);
-    sheet.getRange(r, 9).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,H${r})`);
+    sheet.getRange(r, 9).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,H${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,H${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
   });
   sheet.getRange(5, 9, cats.length, 1).setNumberFormat('$#,##0.00');
 
@@ -410,8 +434,8 @@ function buildGraficasSheet(ss) {
   famList.forEach((f, idx) => {
     const r = 5 + idx;
     sheet.getRange(r, 11).setValue(f);
-    sheet.getRange(r, 12).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,K${r})`);
-    sheet.getRange(r, 13).setFormula(`=SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,K${r})`);
+    sheet.getRange(r, 12).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,K${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,K${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
+    sheet.getRange(r, 13).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,K${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,K${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
   });
   sheet.getRange(5, 12, famList.length, 2).setNumberFormat('$#,##0.00');
 
@@ -420,8 +444,8 @@ function buildGraficasSheet(ss) {
     .newChart()
     .setChartType(Charts.ChartType.COLUMN)
     .addRange(sheet.getRange('A4:C16'))
-    .setPosition(18, 1, 0, 0)
-    .setOption('title', `Ventas vs. Gastos (${year})`)
+    .setPosition(19, 1, 0, 0)
+    .setOption('title', 'Ventas vs. Gastos Mensuales')
     .setOption('colors', ['#266941', '#A63434'])
     .setOption('width', 560)
     .setOption('height', 300)
@@ -433,7 +457,7 @@ function buildGraficasSheet(ss) {
     .newChart()
     .setChartType(Charts.ChartType.PIE)
     .addRange(sheet.getRange(4, 8, cats.length + 1, 2))
-    .setPosition(18, 8, 0, 0)
+    .setPosition(19, 8, 0, 0)
     .setOption('title', 'Distribución de Gastos por Categoría')
     .setOption('width', 460)
     .setOption('height', 300)
@@ -445,7 +469,7 @@ function buildGraficasSheet(ss) {
     .newChart()
     .setChartType(Charts.ChartType.BAR)
     .addRange(sheet.getRange(4, 11, famList.length + 1, 3))
-    .setPosition(35, 1, 0, 0)
+    .setPosition(36, 1, 0, 0)
     .setOption('title', 'Ventas y Gastos por Familiar')
     .setOption('colors', ['#266941', '#A63434'])
     .setOption('width', 560)
@@ -459,8 +483,8 @@ function buildGraficasSheet(ss) {
     .setChartType(Charts.ChartType.COLUMN)
     .addRange(sheet.getRange('A4:A16'))
     .addRange(sheet.getRange('E4:F16'))
-    .setPosition(35, 8, 0, 0)
-    .setOption('title', `Muestras y Merma (${year})`)
+    .setPosition(36, 8, 0, 0)
+    .setOption('title', 'Muestras y Merma Mensual')
     .setOption('colors', ['#B26A1D', '#7A4B3A'])
     .setOption('width', 460)
     .setOption('height', 260)
