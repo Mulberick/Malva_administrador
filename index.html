@@ -649,14 +649,20 @@
 
         <div class="card hidden" id="histTicketsCard">
           <div class="card-header">
-            <h3>Gastos por Ticket</h3>
+            <h3>Tickets de Compras y Ventas</h3>
+            <select id="histTicketsTipoFilter" class="select-compact" aria-label="Filtrar tickets por tipo">
+              <option value="todos">Todos los tickets</option>
+              <option value="Venta">Solo Ventas</option>
+              <option value="Gasto">Solo Gastos</option>
+            </select>
           </div>
           <div class="table-wrap desktop-only-table">
             <table class="data-table">
               <thead>
                 <tr>
+                  <th>Tipo</th>
                   <th>No. Ticket</th>
-                  <th>Tienda</th>
+                  <th>Tienda / Modalidad</th>
                   <th>Fecha</th>
                   <th>Artículos</th>
                   <th>Total Ticket</th>

@@ -609,8 +609,18 @@ function initForm() {
 
     setDeviceResponsable(responsable);
 
-    const noTicket = tipo === 'Gasto' ? $('inputNoTicket').value.trim() : '';
-    const tienda = tipo === 'Gasto' ? $('inputTienda').value.trim() : '';
+    const noTicket =
+      tipo === 'Gasto'
+        ? $('inputNoTicket').value.trim()
+        : tipo === 'Venta'
+          ? nextSequentialId('VTA', state.movimientos, 'no_ticket')
+          : '';
+    const tienda =
+      tipo === 'Gasto'
+        ? $('inputTienda').value.trim()
+        : tipo === 'Venta'
+          ? 'Venta directa'
+          : '';
     const ingredienteId = tipo === 'Gasto' ? $('inputGastoIngrediente').value : '';
     const rawQty = tipo === 'Gasto' ? parseFloat($('inputGastoCantidad').value) || 0 : 0;
     const rawUnit = tipo === 'Gasto' ? $('inputGastoUnidad').value : '';
@@ -934,17 +944,20 @@ function renderCategoryBreakdown(period) {
     .join('');
 }
 
-function getTicketsGrouped(period = 'todos') {
-  const gastos = state.movimientos.filter(
-    (m) => m.tipo === 'Gasto' && (m.no_ticket || m.tienda) && matchesPeriod(m.fecha, period)
-  );
+function getTicketsGrouped(period = 'todos', tipoFilter = 'todos') {
+  const list = state.movimientos.filter((m) => {
+    if (m.tipo !== 'Gasto' && m.tipo !== 'Venta') return false;
+    if (tipoFilter !== 'todos' && m.tipo !== tipoFilter) return false;
+    if (!m.no_ticket && !m.tienda) return false;
+    return matchesPeriod(m.fecha, period);
+  });
   const map = {};
-  gastos.forEach((m) => {
+  list.forEach((m) => {
     const ticket = m.no_ticket || 'S/N';
-    const tienda = m.tienda || 'Sin tienda';
-    const key = `${ticket}__${tienda}__${m.fecha}`;
+    const tienda = m.tienda || (m.tipo === 'Venta' ? 'Venta directa' : 'Sin tienda');
+    const key = `${m.tipo}__${ticket}__${tienda}__${m.fecha}`;
     if (!map[key]) {
-      map[key] = { key, ticket, tienda, fecha: m.fecha, articulos: 0, total: 0, items: [] };
+      map[key] = { key, tipo: m.tipo, ticket, tienda, fecha: m.fecha, articulos: 0, total: 0, items: [] };
     }
     map[key].articulos += 1;
     map[key].total += Number(m.monto_total) || 0;
@@ -954,13 +967,18 @@ function getTicketsGrouped(period = 'todos') {
 }
 
 function openTicketModal(ticketKey) {
-  const tickets = getTicketsGrouped('todos');
+  const tickets = getTicketsGrouped('todos', 'todos');
   const t = tickets.find((x) => x.key === ticketKey);
   if (!t) return;
 
+  const brandEl = document.querySelector('#ticketModal .ticket-brand');
+  if (brandEl) {
+    brandEl.textContent = t.tipo === 'Venta' ? 'MALVA · TICKET DE VENTA' : 'MALVA · TICKET DE COMPRA';
+  }
   $('ticketModalTitle').textContent = `Ticket #${t.ticket}`;
   $('ticketReceiptBody').innerHTML = `
-    <div class="ticket-meta-row"><span>LUGAR:</span><strong>${escapeHtml(t.tienda)}</strong></div>
+    <div class="ticket-meta-row"><span>TIPO:</span><strong>${escapeHtml(t.tipo)}</strong></div>
+    <div class="ticket-meta-row"><span>${t.tipo === 'Venta' ? 'MODALIDAD:' : 'LUGAR:'}</span><strong>${escapeHtml(t.tienda)}</strong></div>
     <div class="ticket-meta-row"><span>FECHA:</span><strong>${escapeHtml(t.fecha)}</strong></div>
     <div class="ticket-meta-row"><span>ARTÍCULOS:</span><strong>${t.articulos}</strong></div>
     <hr class="ticket-divider" />
@@ -970,7 +988,7 @@ function openTicketModal(ticketKey) {
           const qtyStr =
             Number(item.cantidad) > 0
               ? `${item.cantidad} ${escapeHtml(item.unidad || '')}`
-              : escapeHtml(item.categoria || '');
+              : escapeHtml(item.notas || item.categoria || '');
           return `
             <div class="ticket-item-row">
               <div class="ticket-item-name">
@@ -1078,7 +1096,7 @@ function renderDashTickets(period) {
   const cardsEl = $('dashTicketsCards');
   if (!tbody) return;
 
-  const rows = getTicketsGrouped(period);
+  const rows = getTicketsGrouped(period, 'Gasto');
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="5" class="muted">Sin tickets en este periodo.</td></tr>`;
     if (cardsEl) cardsEl.innerHTML = `<p class="muted">Sin tickets en este periodo.</p>`;
@@ -1411,34 +1429,38 @@ function renderTicketsSummary() {
   const cardsEl = $('ticketsSummaryCards');
   if (!tbody) return;
 
-  const rows = getTicketsGrouped('todos');
+  const tipoFilter = $('histTicketsTipoFilter')?.value || 'todos';
+  const rows = getTicketsGrouped('todos', tipoFilter);
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="muted">No hay gastos con ticket o tienda.</td></tr>`;
-    if (cardsEl) cardsEl.innerHTML = `<p class="muted">No hay gastos con ticket o tienda.</p>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">No hay tickets registrados.</td></tr>`;
+    if (cardsEl) cardsEl.innerHTML = `<p class="muted">No hay tickets registrados.</p>`;
     return;
   }
 
   tbody.innerHTML = rows
-    .map(
-      (r) => `
+    .map((r) => {
+      const badgeCls = r.tipo === 'Venta' ? 'badge-venta' : 'badge-gasto';
+      return `
       <tr class="clickable-row" data-ticket-key="${escapeHtml(r.key)}" title="Clic para ver ticket">
+        <td><span class="badge ${badgeCls}">${escapeHtml(r.tipo)}</span></td>
         <td><strong>${escapeHtml(r.ticket)}</strong></td>
         <td>${escapeHtml(r.tienda)}</td>
         <td>${escapeHtml(r.fecha)}</td>
         <td>${r.articulos}</td>
         <td><strong>${formatMoney(r.total)}</strong></td>
       </tr>
-    `
-    )
+    `;
+    })
     .join('');
 
   if (cardsEl) {
     cardsEl.innerHTML = rows
-      .map(
-        (r) => `
+      .map((r) => {
+        const badgeCls = r.tipo === 'Venta' ? 'badge-venta' : 'badge-gasto';
+        return `
         <button type="button" class="ing-card" data-ticket-key="${escapeHtml(r.key)}">
           <div class="ing-card-top">
-            <strong>Ticket #${escapeHtml(r.ticket)}</strong>
+            <span><span class="badge ${badgeCls}">${escapeHtml(r.tipo)}</span> <strong>#${escapeHtml(r.ticket)}</strong></span>
             <strong>${formatMoney(r.total)}</strong>
           </div>
           <div class="ing-card-meta">
@@ -1446,8 +1468,8 @@ function renderTicketsSummary() {
             <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
           </div>
         </button>
-      `
-      )
+      `;
+      })
       .join('');
   }
 
@@ -2275,7 +2297,8 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
   }
 
   setDeviceResponsable(responsable);
-  const pedidoId = `PED-${Date.now().toString(36).slice(-5).toUpperCase()}`;
+  const pedidoId = nextSequentialId('PED', state.movimientos, 'no_ticket');
+  const tiendaEntrega = envioMonto > 0 ? 'Entrega a domicilio' : 'Pedido directo';
   const movs = [];
   const cuotas = [];
 
@@ -2303,8 +2326,8 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
       responsable,
       estado,
       notas: `${pedidoId} · ${item.tarifaLabel}${notas ? ` · ${notas}` : ''}`,
-      no_ticket: '',
-      tienda: '',
+      no_ticket: pedidoId,
+      tienda: tiendaEntrega,
       ingrediente_id: '',
       cantidad: 0,
       unidad: '',
@@ -2349,8 +2372,8 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
       responsable,
       estado,
       notas: `${pedidoId} · ${kmTxt}${routeTxt}${notas ? ` · ${notas}` : ''}`,
-      no_ticket: '',
-      tienda: '',
+      no_ticket: pedidoId,
+      tienda: tiendaEntrega,
       ingrediente_id: '',
       cantidad: 0,
       unidad: '',
@@ -3036,6 +3059,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('chartYearFilter').addEventListener('change', renderMonthlyChart);
   $('catBreakdownType').addEventListener('change', () => renderCategoryBreakdown($('dashMonthFilter').value));
   $('cuotasFilter').addEventListener('change', renderMesesTab);
+  $('histTicketsTipoFilter')?.addEventListener('change', renderTicketsSummary);
   ['histSearch', 'histTipo', 'histResponsable', 'histEstado'].forEach((id) => {
     $(id).addEventListener('input', renderHistorial);
     $(id).addEventListener('change', renderHistorial);
