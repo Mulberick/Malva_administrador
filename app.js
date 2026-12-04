@@ -1492,11 +1492,13 @@ function renderDashTickets(period) {
   const cardsEl = $('dashTicketsCards');
   const storesWrap = $('dashTopStoresWrap');
   const storesChart = $('dashTopStoresChart');
+  const totalBar = $('dashTicketsTotalBar');
   if (!tbody) return;
 
   const rows = getTicketsGrouped(period, 'Gasto').sort((a, b) => b.total - a.total);
   if (!rows.length) {
     if (storesWrap) storesWrap.classList.add('hidden');
+    if (totalBar) totalBar.classList.add('hidden');
     tbody.innerHTML = `<tr><td colspan="5" class="muted">Sin tickets en este periodo.</td></tr>`;
     if (cardsEl) cardsEl.innerHTML = `<p class="muted">Sin tickets en este periodo.</p>`;
     return;
@@ -1535,50 +1537,45 @@ function renderDashTickets(period) {
   const totalArticulos = rows.reduce((s, r) => s + r.articulos, 0);
   const totalMonto = rows.reduce((s, r) => s + r.total, 0);
 
-  tbody.innerHTML =
-    rows
-      .map(
-        (r) => `
-        <tr class="clickable-row" data-ticket-key="${escapeHtml(r.key)}" title="Clic para ver ticket">
-          <td><strong>${escapeHtml(r.ticket)}</strong></td>
-          <td>${escapeHtml(r.tienda)}</td>
-          <td>${escapeHtml(r.fecha)}</td>
-          <td>${r.articulos}</td>
-          <td><strong>${formatMoney(r.total)}</strong></td>
-        </tr>
-      `
-      )
-      .join('') +
-    `<tr style="background: var(--malva-soft); font-weight: 700;">
-      <td colspan="3">TOTAL TICKETS LISTADOS</td>
-      <td>${totalArticulos}</td>
-      <td>${formatMoney(totalMonto)}</td>
-    </tr>`;
+  if (totalBar) {
+    totalBar.classList.remove('hidden');
+    totalBar.innerHTML = `
+      <span>TOTAL TICKETS (${rows.length} tickets · ${totalArticulos} art.)</span>
+      <strong>${formatMoney(totalMonto)}</strong>
+    `;
+  }
+
+  tbody.innerHTML = rows
+    .map(
+      (r) => `
+      <tr class="clickable-row" data-ticket-key="${escapeHtml(r.key)}" title="Clic para ver ticket">
+        <td><strong>${escapeHtml(r.ticket)}</strong></td>
+        <td>${escapeHtml(r.tienda)}</td>
+        <td>${escapeHtml(r.fecha)}</td>
+        <td>${r.articulos}</td>
+        <td><strong>${formatMoney(r.total)}</strong></td>
+      </tr>
+    `
+    )
+    .join('');
 
   if (cardsEl) {
-    cardsEl.innerHTML =
-      rows
-        .map(
-          (r) => `
-          <button type="button" class="ing-card" data-ticket-key="${escapeHtml(r.key)}">
-            <div class="ing-card-top">
-              <strong>Ticket #${escapeHtml(r.ticket)}</strong>
-              <strong>${formatMoney(r.total)}</strong>
-            </div>
-            <div class="ing-card-meta">
-              <span>${escapeHtml(r.tienda)}</span>
-              <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
-            </div>
-          </button>
-        `
-        )
-        .join('') +
-      `<div class="ing-card" style="background: var(--malva-soft);">
-        <div class="ing-card-top">
-          <strong>TOTAL (${totalArticulos} art.)</strong>
-          <strong>${formatMoney(totalMonto)}</strong>
-        </div>
-      </div>`;
+    cardsEl.innerHTML = rows
+      .map(
+        (r) => `
+        <button type="button" class="ing-card" data-ticket-key="${escapeHtml(r.key)}">
+          <div class="ing-card-top">
+            <strong>Ticket #${escapeHtml(r.ticket)}</strong>
+            <strong>${formatMoney(r.total)}</strong>
+          </div>
+          <div class="ing-card-meta">
+            <span>${escapeHtml(r.tienda)}</span>
+            <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
+          </div>
+        </button>
+      `
+      )
+      .join('');
   }
 
   [tbody, cardsEl].forEach((container) => {
