@@ -854,6 +854,12 @@ function populateChartYearFilter() {
   sel.value = sorted.includes(prev) ? prev : currentYear;
 }
 
+function formatCompactMoney(num) {
+  const v = Number(num) || 0;
+  if (v >= 1000) return `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k`;
+  return `$${Math.round(v)}`;
+}
+
 function renderMonthlyChart() {
   const container = $('monthlyChartContainer');
   const currentYear = String(new Date().getFullYear());
@@ -871,13 +877,19 @@ function renderMonthlyChart() {
       <div class="bar-chart">
         ${months
           .map((m) => {
-            const vh = Math.round((m.ventas / maxVal) * 140);
-            const gh = Math.round((m.gastos / maxVal) * 140);
+            const vh = Math.round((m.ventas / maxVal) * 130);
+            const gh = Math.round((m.gastos / maxVal) * 130);
             return `
               <div class="bar-group" title="${escapeHtml(m.label)}: Ventas ${formatMoney(m.ventas)} | Gastos ${formatMoney(m.gastos)}">
                 <div class="bars-pair">
-                  <div class="bar venta" style="height: ${vh}px"></div>
-                  <div class="bar gasto" style="height: ${gh}px"></div>
+                  <div class="bar-col">
+                    ${m.ventas > 0 ? `<span class="bar-val">${formatCompactMoney(m.ventas)}</span>` : ''}
+                    <div class="bar venta" style="height: ${vh}px"></div>
+                  </div>
+                  <div class="bar-col">
+                    ${m.gastos > 0 ? `<span class="bar-val">${formatCompactMoney(m.gastos)}</span>` : ''}
+                    <div class="bar gasto" style="height: ${gh}px"></div>
+                  </div>
                 </div>
                 <span class="bar-label">${escapeHtml(m.label.split(' ')[0])}</span>
               </div>
@@ -906,6 +918,9 @@ function normalizeProductConcept(concepto, fallback) {
   const clean = String(concepto || '')
     .replace(/^\d+\s*x\s+/i, '')
     .trim();
+  if (/^Env[íi]o\s*\/\s*Entrega\b/i.test(clean)) {
+    return 'Envío / Entrega (Gasolina)';
+  }
   return clean || fallback || 'Sin especificar';
 }
 
@@ -1370,9 +1385,14 @@ function initEditTicketModal() {
   });
 }
 
+const PIE_COLORS = ['#4D1D20', '#A63434', '#B26A1D', '#266941', '#7A4B3A', '#5B6D8E', '#9C7A54'];
+
 function renderDashGastosGenerales(period) {
   const tbody = $('dashGastosGeneralesBody');
   const cardsEl = $('dashGastosGeneralesCards');
+  const pieWrap = $('dashGastosPieWrap');
+  const pieEl = $('dashGastosPie');
+  const legendEl = $('dashGastosPieLegend');
   if (!tbody) return;
 
   const gastos = state.movimientos.filter(
@@ -1389,9 +1409,35 @@ function renderDashGastosGenerales(period) {
 
   const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   if (!entries.length) {
+    if (pieWrap) pieWrap.classList.add('hidden');
     tbody.innerHTML = `<tr><td colspan="3" class="muted">Sin gastos en este periodo.</td></tr>`;
     if (cardsEl) cardsEl.innerHTML = `<p class="muted">Sin gastos en este periodo.</p>`;
     return;
+  }
+
+  if (pieWrap && pieEl && legendEl && total > 0) {
+    pieWrap.classList.remove('hidden');
+    let accPct = 0;
+    const stops = entries.map(([, val], idx) => {
+      const pct = (val / total) * 100;
+      const start = accPct;
+      accPct += pct;
+      const color = PIE_COLORS[idx % PIE_COLORS.length];
+      return `${color} ${start.toFixed(2)}% ${accPct.toFixed(2)}%`;
+    });
+    pieEl.style.background = `conic-gradient(${stops.join(', ')})`;
+    legendEl.innerHTML = entries
+      .map(([cat, val], idx) => {
+        const color = PIE_COLORS[idx % PIE_COLORS.length];
+        const pct = ((val / total) * 100).toFixed(1);
+        return `
+          <div class="pie-legend-item">
+            <span class="pie-dot" style="background: ${color}"></span>
+            <span>${escapeHtml(cat)}: <strong>${pct}%</strong></span>
+          </div>
+        `;
+      })
+      .join('');
   }
 
   tbody.innerHTML =
