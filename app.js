@@ -852,6 +852,7 @@ function renderDashboard() {
   renderMonthlyChart();
   renderCategoryBreakdown(ym);
   renderDashVentasPie(ym);
+  renderDashVentasCanal(ym);
   renderDashGastosGenerales(ym);
   renderDashTickets(ym);
   renderFamilySummary(ym);
@@ -1559,6 +1560,56 @@ function renderDashVentasPie(period) {
         </div>
       </div>`;
   }
+}
+
+function detectSaleChannel(m) {
+  const txt = `${m.notas || ''} ${m.concepto || ''}`.toLowerCase();
+  if (/^env[íi]o\s*\/\s*entrega/i.test(String(m.concepto || ''))) return 'Envíos / Entregas';
+  if (txt.includes('empresa') && txt.includes('mayoreo')) return 'Empresa · Mayoreo';
+  if (txt.includes('empresa') && txt.includes('indiv')) return 'Empresa · Individual';
+  if (txt.includes('cliente') && txt.includes('mayoreo')) return 'Cliente · Mayoreo';
+  if (txt.includes('cliente') && txt.includes('indiv')) return 'Cliente · Individual';
+  return m.categoria || 'Venta directa';
+}
+
+function renderDashVentasCanal(period) {
+  const container = $('dashVentasCanalChart');
+  if (!container) return;
+
+  const ventas = state.movimientos.filter(
+    (m) => m.tipo === 'Venta' && matchesPeriod(m.fecha, period)
+  );
+  const byCanal = {};
+  let total = 0;
+  ventas.forEach((m) => {
+    const canal = detectSaleChannel(m);
+    const val = Number(m.monto_total) || 0;
+    byCanal[canal] = (byCanal[canal] || 0) + val;
+    total += val;
+  });
+
+  const entries = Object.entries(byCanal).sort((a, b) => b[1] - a[1]);
+  if (!entries.length || total <= 0) {
+    container.innerHTML = `<p class="muted">Sin ventas en este periodo.</p>`;
+    return;
+  }
+
+  container.innerHTML = entries
+    .map(([canal, val]) => {
+      const pct = ((val / total) * 100).toFixed(1);
+      return `
+        <div class="breakdown-row">
+          <div class="breakdown-meta">
+            <span>${escapeHtml(canal)}</span>
+            <span>${formatMoney(val)} (${pct}%)</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${pct}%; background: var(--venta);"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
 }
 
 function renderDashGastosGenerales(period) {
