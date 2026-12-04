@@ -763,6 +763,8 @@ function renderDashboard() {
 
   renderMonthlyChart();
   renderCategoryBreakdown(ym);
+  renderDashGastosGenerales(ym);
+  renderDashTickets(ym);
   renderFamilySummary(ym);
 }
 
@@ -883,6 +885,157 @@ function renderCategoryBreakdown(period) {
       `;
     })
     .join('');
+}
+
+function getTicketsGrouped(period = 'todos') {
+  const gastos = state.movimientos.filter(
+    (m) => m.tipo === 'Gasto' && (m.no_ticket || m.tienda) && matchesPeriod(m.fecha, period)
+  );
+  const map = {};
+  gastos.forEach((m) => {
+    const ticket = m.no_ticket || 'S/N';
+    const tienda = m.tienda || 'Sin tienda';
+    const key = `${ticket}__${tienda}__${m.fecha}`;
+    if (!map[key]) {
+      map[key] = { ticket, tienda, fecha: m.fecha, articulos: 0, total: 0 };
+    }
+    map[key].articulos += 1;
+    map[key].total += Number(m.monto_total) || 0;
+  });
+  return Object.values(map).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+}
+
+function renderDashGastosGenerales(period) {
+  const tbody = $('dashGastosGeneralesBody');
+  const cardsEl = $('dashGastosGeneralesCards');
+  if (!tbody) return;
+
+  const gastos = state.movimientos.filter(
+    (m) => m.tipo === 'Gasto' && matchesPeriod(m.fecha, period)
+  );
+  const byCat = {};
+  let total = 0;
+  gastos.forEach((m) => {
+    const cat = m.categoria || 'Sin categoría';
+    const val = Number(m.monto_total) || 0;
+    byCat[cat] = (byCat[cat] || 0) + val;
+    total += val;
+  });
+
+  const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) {
+    tbody.innerHTML = `<tr><td colspan="3" class="muted">Sin gastos en este periodo.</td></tr>`;
+    if (cardsEl) cardsEl.innerHTML = `<p class="muted">Sin gastos en este periodo.</p>`;
+    return;
+  }
+
+  tbody.innerHTML =
+    entries
+      .map(([cat, val]) => {
+        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+        return `
+          <tr>
+            <td>${escapeHtml(cat)}</td>
+            <td><strong>${formatMoney(val)}</strong></td>
+            <td>${pct}%</td>
+          </tr>
+        `;
+      })
+      .join('') +
+    `<tr style="background: var(--malva-soft); font-weight: 700;">
+      <td>TOTAL GENERAL</td>
+      <td>${formatMoney(total)}</td>
+      <td>100.0%</td>
+    </tr>`;
+
+  if (cardsEl) {
+    cardsEl.innerHTML =
+      entries
+        .map(([cat, val]) => {
+          const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+          return `
+            <div class="ing-card">
+              <div class="ing-card-top">
+                <strong>${escapeHtml(cat)}</strong>
+                <strong>${formatMoney(val)}</strong>
+              </div>
+              <div class="ing-card-meta">
+                <span>% del gasto</span>
+                <span>${pct}%</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('') +
+      `<div class="ing-card" style="background: var(--malva-soft);">
+        <div class="ing-card-top">
+          <strong>TOTAL GENERAL</strong>
+          <strong>${formatMoney(total)}</strong>
+        </div>
+      </div>`;
+  }
+}
+
+function renderDashTickets(period) {
+  const tbody = $('dashTicketsBody');
+  const cardsEl = $('dashTicketsCards');
+  if (!tbody) return;
+
+  const rows = getTicketsGrouped(period);
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="muted">Sin tickets en este periodo.</td></tr>`;
+    if (cardsEl) cardsEl.innerHTML = `<p class="muted">Sin tickets en este periodo.</p>`;
+    return;
+  }
+
+  const totalArticulos = rows.reduce((s, r) => s + r.articulos, 0);
+  const totalMonto = rows.reduce((s, r) => s + r.total, 0);
+
+  tbody.innerHTML =
+    rows
+      .map(
+        (r) => `
+        <tr>
+          <td><strong>${escapeHtml(r.ticket)}</strong></td>
+          <td>${escapeHtml(r.tienda)}</td>
+          <td>${escapeHtml(r.fecha)}</td>
+          <td>${r.articulos}</td>
+          <td><strong>${formatMoney(r.total)}</strong></td>
+        </tr>
+      `
+      )
+      .join('') +
+    `<tr style="background: var(--malva-soft); font-weight: 700;">
+      <td colspan="3">TOTAL TICKETS LISTADOS</td>
+      <td>${totalArticulos}</td>
+      <td>${formatMoney(totalMonto)}</td>
+    </tr>`;
+
+  if (cardsEl) {
+    cardsEl.innerHTML =
+      rows
+        .map(
+          (r) => `
+          <div class="ing-card">
+            <div class="ing-card-top">
+              <strong>Ticket #${escapeHtml(r.ticket)}</strong>
+              <strong>${formatMoney(r.total)}</strong>
+            </div>
+            <div class="ing-card-meta">
+              <span>${escapeHtml(r.tienda)}</span>
+              <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
+            </div>
+          </div>
+        `
+        )
+        .join('') +
+      `<div class="ing-card" style="background: var(--malva-soft);">
+        <div class="ing-card-top">
+          <strong>TOTAL (${totalArticulos} art.)</strong>
+          <strong>${formatMoney(totalMonto)}</strong>
+        </div>
+      </div>`;
+  }
 }
 
 function renderFamilySummary(period) {
@@ -1122,22 +1275,7 @@ function renderTicketsSummary() {
   const cardsEl = $('ticketsSummaryCards');
   if (!tbody) return;
 
-  const gastos = state.movimientos.filter(
-    (m) => m.tipo === 'Gasto' && (m.no_ticket || m.tienda)
-  );
-  const map = {};
-  gastos.forEach((m) => {
-    const ticket = m.no_ticket || 'S/N';
-    const tienda = m.tienda || 'Sin tienda';
-    const key = `${ticket}__${tienda}__${m.fecha}`;
-    if (!map[key]) {
-      map[key] = { ticket, tienda, fecha: m.fecha, articulos: 0, total: 0 };
-    }
-    map[key].articulos += 1;
-    map[key].total += Number(m.monto_total) || 0;
-  });
-
-  const rows = Object.values(map).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  const rows = getTicketsGrouped('todos');
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="5" class="muted">No hay gastos con ticket o tienda.</td></tr>`;
     if (cardsEl) cardsEl.innerHTML = `<p class="muted">No hay gastos con ticket o tienda.</p>`;

@@ -424,10 +424,51 @@
           </div>
         </div>
 
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Resumen de Gastos Generales</h3>
+            </div>
+            <div class="table-wrap desktop-only-table">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Categoría</th>
+                    <th>Gasto Total</th>
+                    <th>% del Gasto</th>
+                  </tr>
+                </thead>
+                <tbody id="dashGastosGeneralesBody"></tbody>
+              </table>
+            </div>
+            <div id="dashGastosGeneralesCards" class="ingredients-cards mobile-only-cards"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Gastos Totales por Ticket</h3>
+            </div>
+            <div class="table-wrap desktop-only-table">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>No. Ticket</th>
+                    <th>Tienda</th>
+                    <th>Fecha</th>
+                    <th>Artículos</th>
+                    <th>Total Ticket</th>
+                  </tr>
+                </thead>
+                <tbody id="dashTicketsBody"></tbody>
+              </table>
+            </div>
+            <div id="dashTicketsCards" class="ingredients-cards mobile-only-cards"></div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header">
             <h3>Resumen por familiar</h3>
-            <p class="muted">Control de ventas registradas y reembolsos pendientes</p>
           </div>
           <div id="familySummary" class="family-grid"></div>
         </div>

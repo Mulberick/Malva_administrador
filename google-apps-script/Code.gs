@@ -415,30 +415,67 @@ function buildGraficasSheet(ss) {
   sheet.getRange('F17').setFormula('=SUM(F5:F16)');
   sheet.getRange('B5:F17').setNumberFormat('$#,##0.00');
 
-  // 2. Gastos por Categoría (Cols H:I)
-  sheet.getRange('H3').setValue('Gastos por Categoría').setFontWeight('bold').setFontColor('#4D1D20');
-  sheet.getRange('H4:I4').setValues([['Categoría', 'Gasto Total']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  // 2. Resumen de Gastos Generales (Cols H:J)
+  sheet.getRange('H3').setValue('1. RESUMEN DE GASTOS GENERALES').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('H4:J4').setValues([['Categoría', 'Gasto Total', '% del Gasto']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
   const catGastos = readCatalogos().categoriasGasto;
   const cats = catGastos.length ? catGastos : ['Insumos / Ingredientes', 'Empaque', 'Envíos / Entregas', 'Equipo / Utensilios', 'Marketing', 'Servicios', 'Otro gasto'];
+  const catTotalRow = 5 + cats.length;
   cats.forEach((cat, idx) => {
     const r = 5 + idx;
     sheet.getRange(r, 8).setValue(cat);
     sheet.getRange(r, 9).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,H${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$E$2:$E,H${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
+    sheet.getRange(r, 10).setFormula(`=IF($I$${catTotalRow}>0,I${r}/$I$${catTotalRow},0)`);
   });
-  sheet.getRange(5, 9, cats.length, 1).setNumberFormat('$#,##0.00');
+  sheet.getRange(catTotalRow, 8, 1, 3).setBackground('#F3E6E3').setFontWeight('bold');
+  sheet.getRange(catTotalRow, 8).setValue('TOTAL GENERAL');
+  sheet.getRange(catTotalRow, 9).setFormula(`=SUM(I5:I${catTotalRow - 1})`);
+  sheet.getRange(catTotalRow, 10).setFormula(`=SUM(J5:J${catTotalRow - 1})`);
+  sheet.getRange(5, 9, cats.length + 1, 1).setNumberFormat('$#,##0.00');
+  sheet.getRange(5, 10, cats.length + 1, 1).setNumberFormat('0.0%');
 
-  // 3. Ventas y Gastos por Familiar (Cols K:M)
-  sheet.getRange('K3').setValue('Resumen por Familiar').setFontWeight('bold').setFontColor('#4D1D20');
-  sheet.getRange('K4:M4').setValues([['Familiar', 'Ventas', 'Gastos']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  // 3. Ventas y Gastos por Familiar (Cols L:N)
+  sheet.getRange('L3').setValue('Resumen por Familiar').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('L4:N4').setValues([['Familiar', 'Ventas', 'Gastos']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
   const fams = readCatalogos().familiares;
   const famList = fams.length ? fams : ['Alexia', 'Juan', 'Erika', 'Daniel'];
   famList.forEach((f, idx) => {
     const r = 5 + idx;
-    sheet.getRange(r, 11).setValue(f);
-    sheet.getRange(r, 12).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,K${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,K${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
-    sheet.getRange(r, 13).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,K${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,K${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
+    sheet.getRange(r, 12).setValue(f);
+    sheet.getRange(r, 13).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,L${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Venta",Movimientos!$I$2:$I,L${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
+    sheet.getRange(r, 14).setFormula(`=IF($B$2="Todos",SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,L${r}),SUMIFS(Movimientos!$F$2:$F,Movimientos!$C$2:$C,"Gasto",Movimientos!$I$2:$I,L${r},Movimientos!$B$2:$B,">="&$B$2&"-01-01",Movimientos!$B$2:$B,"<"&($B$2+1)&"-01-01"))`);
   });
-  sheet.getRange(5, 12, famList.length, 2).setNumberFormat('$#,##0.00');
+  sheet.getRange(5, 13, famList.length, 2).setNumberFormat('$#,##0.00');
+
+  // 4. Gastos Totales por Ticket (Cols P:T)
+  sheet.getRange('P3').setValue('2. GASTOS TOTALES POR TICKET').setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('P4:T4').setValues([['No. Ticket', 'Tienda', 'Fecha', 'Artículos', 'Total Ticket']]).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  const ticketMap = {};
+  readTable(SHEETS.MOVIMIENTOS).forEach((m) => {
+    if (m.tipo === 'Gasto' && (m.no_ticket || m.tienda)) {
+      const ticket = m.no_ticket || 'S/N';
+      const tienda = m.tienda || 'Sin tienda';
+      const key = `${ticket}__${tienda}__${m.fecha}`;
+      if (!ticketMap[key]) {
+        ticketMap[key] = { ticket, tienda, fecha: m.fecha, articulos: 0, total: 0 };
+      }
+      ticketMap[key].articulos += 1;
+      ticketMap[key].total += Number(m.monto_total) || 0;
+    }
+  });
+  const ticketRows = Object.values(ticketMap).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  if (ticketRows.length > 0) {
+    const tVals = ticketRows.map((t) => [t.ticket, t.tienda, t.fecha, t.articulos, t.total]);
+    sheet.getRange(5, 16, tVals.length, 5).setValues(tVals);
+    sheet.getRange(5, 20, tVals.length, 1).setNumberFormat('$#,##0.00');
+    const tTotalRow = 5 + tVals.length;
+    sheet.getRange(tTotalRow, 16, 1, 5).setBackground('#F3E6E3').setFontWeight('bold');
+    sheet.getRange(tTotalRow, 16).setValue('TOTAL TICKETS LISTADOS');
+    sheet.getRange(tTotalRow, 19).setFormula(`=SUM(S5:S${tTotalRow - 1})`);
+    sheet.getRange(tTotalRow, 20).setFormula(`=SUM(T5:T${tTotalRow - 1})`).setNumberFormat('$#,##0.00');
+  } else {
+    sheet.getRange('P5').setValue('Sin tickets registrados').setFontColor('#765E5A');
+  }
 
   // Gráfica 1: Ventas vs Gastos Mensuales
   const chartMonthly = sheet
@@ -469,7 +506,7 @@ function buildGraficasSheet(ss) {
   const chartFam = sheet
     .newChart()
     .setChartType(Charts.ChartType.BAR)
-    .addRange(sheet.getRange(4, 11, famList.length + 1, 3))
+    .addRange(sheet.getRange(4, 12, famList.length + 1, 3))
     .setPosition(36, 1, 0, 0)
     .setOption('title', 'Ventas y Gastos por Familiar')
     .setOption('colors', ['#266941', '#A63434'])
@@ -492,7 +529,7 @@ function buildGraficasSheet(ss) {
     .build();
   sheet.insertChart(chartMerma);
 
-  sheet.autoResizeColumns(1, 13);
+  sheet.autoResizeColumns(1, 20);
 }
 
 function buildRegistroRapidoSheet(ss) {
