@@ -844,6 +844,39 @@ function doPost(e) {
       return jsonResponse({ ok: true });
     }
 
+    if (body.action === 'updateMovimiento') {
+      const mov = body.movimiento;
+      const sheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+      ensureMovimientosExtraColumns(sheet);
+      const data = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(mov.id)) {
+          sheet.getRange(i + 1, 1, 1, 16).setValues([
+            [
+              mov.id,
+              mov.fecha,
+              mov.tipo,
+              mov.concepto,
+              mov.categoria,
+              mov.monto_total,
+              mov.metodo_pago,
+              mov.meses,
+              mov.responsable,
+              mov.estado,
+              mov.notas || '',
+              mov.no_ticket || '',
+              mov.tienda || '',
+              mov.ingrediente_id || '',
+              mov.cantidad || 0,
+              mov.unidad || '',
+            ],
+          ]);
+          break;
+        }
+      }
+      return jsonResponse({ ok: true });
+    }
+
     if (body.action === 'deleteMovimiento') {
       deleteRowsByColumn(ss.getSheetByName(SHEETS.MOVIMIENTOS), 0, body.id);
       deleteRowsByColumn(ss.getSheetByName(SHEETS.PAGOS_MESES), 1, body.id);

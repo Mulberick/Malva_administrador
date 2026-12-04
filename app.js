@@ -1404,6 +1404,7 @@ function renderHistorial() {
           <td><strong>${formatMoney(m.monto_total)}</strong></td>
           <td><span class="badge ${estadoBadge}">${escapeHtml(m.estado)}</span></td>
           <td>
+            <button type="button" class="btn-outline btn-sm" data-edit-mov="${escapeHtml(m.id)}" title="Editar">✎</button>
             ${
               m.estado !== 'Pagado'
                 ? `<button type="button" class="btn-outline btn-sm" data-mark-paid="${escapeHtml(m.id)}">✓ Pagado</button>`
@@ -1440,6 +1441,7 @@ function renderHistorial() {
             <div class="hist-card-actions">
               <span class="badge ${estadoBadge}">${escapeHtml(m.estado)}</span>
               <div class="hist-card-btns">
+                <button type="button" class="btn-outline btn-sm" data-edit-mov="${escapeHtml(m.id)}" title="Editar">✎</button>
                 ${
                   m.estado !== 'Pagado'
                     ? `<button type="button" class="btn-outline btn-sm" data-mark-paid="${escapeHtml(m.id)}">✓ Pagado</button>`
@@ -1456,12 +1458,121 @@ function renderHistorial() {
 
   [tbody, cardsEl].forEach((container) => {
     if (!container) return;
+    container.querySelectorAll('[data-edit-mov]').forEach((btn) => {
+      btn.addEventListener('click', () => openEditMovimientoModal(btn.dataset.editMov));
+    });
     container.querySelectorAll('[data-mark-paid]').forEach((btn) => {
       btn.addEventListener('click', () => markMovimientoPaid(btn.dataset.markPaid));
     });
     container.querySelectorAll('[data-delete-mov]').forEach((btn) => {
       btn.addEventListener('click', () => deleteMovimiento(btn.dataset.deleteMov));
     });
+  });
+}
+
+function populateEditMovCategories(tipo, selectedCat = '') {
+  let list = state.catalogos.categoriasGasto;
+  if (tipo === 'Venta') list = state.catalogos.categoriasVenta;
+  else if (tipo === 'Muestra' || tipo === 'Merma') {
+    list = state.catalogos.categoriasMerma || DEFAULT_CATALOGOS.categoriasMerma;
+  }
+  const sel = $('editMovCategoria');
+  sel.innerHTML = list
+    .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+    .join('');
+  if (selectedCat && list.includes(selectedCat)) {
+    sel.value = selectedCat;
+  }
+}
+
+function openEditMovimientoModal(id) {
+  const mov = state.movimientos.find((m) => String(m.id) === String(id));
+  if (!mov) return;
+
+  $('editMovId').value = mov.id;
+  $('editMovFecha').value = mov.fecha || todayISO();
+  $('editMovTipo').value = mov.tipo || 'Gasto';
+  $('editMovConcepto').value = mov.concepto || '';
+  populateEditMovCategories($('editMovTipo').value, mov.categoria);
+  $('editMovMonto').value = Number(mov.monto_total) || '';
+
+  $('editMovMetodo').innerHTML = state.catalogos.metodosPago
+    .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+    .join('');
+  $('editMovMetodo').value = mov.metodo_pago || state.catalogos.metodosPago[0] || '';
+
+  $('editMovResponsable').innerHTML = state.catalogos.familiares
+    .map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`)
+    .join('');
+  $('editMovResponsable').value = mov.responsable || state.catalogos.familiares[0] || '';
+
+  $('editMovEstado').value = mov.estado || 'Pagado';
+  $('editMovTicket').value = mov.no_ticket || '';
+  $('editMovTienda').value = mov.tienda || '';
+  $('editMovNotas').value = mov.notas || '';
+
+  $('editMovModal').classList.remove('hidden');
+  $('editMovConcepto').focus();
+}
+
+function initEditMovimientoModal() {
+  const modal = $('editMovModal');
+  $('btnCloseEditMov').addEventListener('click', () => modal.classList.add('hidden'));
+  $('btnCancelEditMov').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+
+  $('editMovTipo').addEventListener('change', (e) => {
+    populateEditMovCategories(e.target.value);
+  });
+
+  $('editMovForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('editMovId').value;
+    const orig = state.movimientos.find((m) => String(m.id) === String(id));
+    if (!orig) return;
+
+    const fecha = $('editMovFecha').value;
+    const concepto = $('editMovConcepto').value.trim();
+    const montoTotal = parseFloat($('editMovMonto').value);
+    if (!fecha || !concepto || !montoTotal || montoTotal <= 0) {
+      showToast('Completa fecha, concepto y un monto mayor a 0.');
+      return;
+    }
+
+    const updated = {
+      ...orig,
+      fecha,
+      tipo: $('editMovTipo').value,
+      concepto,
+      categoria: $('editMovCategoria').value,
+      monto_total: Number(montoTotal.toFixed(2)),
+      metodo_pago: $('editMovMetodo').value,
+      responsable: $('editMovResponsable').value,
+      estado: $('editMovEstado').value,
+      no_ticket: $('editMovTicket').value.trim(),
+      tienda: $('editMovTienda').value.trim(),
+      notas: $('editMovNotas').value.trim(),
+    };
+
+    const btn = $('btnSaveEditMov');
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+    try {
+      await postToSheet({ action: 'updateMovimiento', movimiento: updated });
+      const idx = state.movimientos.findIndex((m) => String(m.id) === String(id));
+      if (idx >= 0) state.movimientos[idx] = updated;
+      if (!state.scriptUrl) saveLocalData();
+      modal.classList.add('hidden');
+      renderAll();
+      showToast('Movimiento actualizado.');
+    } catch (err) {
+      showToast(err.message || 'Error al actualizar el movimiento.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Guardar cambios';
+    }
   });
 }
 
@@ -2251,6 +2362,7 @@ function renderAll() {
 document.addEventListener('DOMContentLoaded', () => {
   initTabs();
   initForm();
+  initEditMovimientoModal();
   initProductModal();
   initIngredienteModal();
   initSettingsModal();

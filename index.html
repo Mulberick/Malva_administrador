@@ -592,6 +592,81 @@
     </main>
   </div>
 
+  <!-- Modal Editar Movimiento -->
+  <div class="modal-backdrop hidden" id="editMovModal" role="dialog" aria-modal="true" aria-labelledby="editMovTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="editMovTitle">Editar movimiento</h2>
+        <button type="button" class="btn-icon" id="btnCloseEditMov" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="editMovForm" novalidate>
+        <input type="hidden" id="editMovId" />
+        <div class="form-grid">
+          <div class="field">
+            <label for="editMovFecha">Fecha</label>
+            <input type="date" id="editMovFecha" required />
+          </div>
+          <div class="field">
+            <label for="editMovTipo">Tipo</label>
+            <select id="editMovTipo">
+              <option value="Venta">Venta</option>
+              <option value="Gasto">Gasto</option>
+              <option value="Muestra">Muestra</option>
+              <option value="Merma">Merma</option>
+            </select>
+          </div>
+          <div class="field field-full">
+            <label for="editMovConcepto">Concepto</label>
+            <input type="text" id="editMovConcepto" required />
+          </div>
+          <div class="field">
+            <label for="editMovCategoria">Categoría</label>
+            <select id="editMovCategoria"></select>
+          </div>
+          <div class="field">
+            <label for="editMovMonto">Monto total (MXN)</label>
+            <div class="input-currency">
+              <span>$</span>
+              <input type="number" id="editMovMonto" step="0.01" min="0.01" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="editMovMetodo">Método de pago</label>
+            <select id="editMovMetodo"></select>
+          </div>
+          <div class="field">
+            <label for="editMovResponsable">Responsable</label>
+            <select id="editMovResponsable"></select>
+          </div>
+          <div class="field">
+            <label for="editMovEstado">Estado</label>
+            <select id="editMovEstado">
+              <option value="Pagado">Pagado</option>
+              <option value="Por reembolsar">Por reembolsar</option>
+              <option value="Pendiente">Pendiente</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="editMovTicket">No. de Ticket</label>
+            <input type="text" id="editMovTicket" list="ticketOptions" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="editMovTienda">Tienda / Proveedor</label>
+            <input type="text" id="editMovTienda" list="tiendaOptions" autocomplete="off" />
+          </div>
+          <div class="field field-full">
+            <label for="editMovNotas">Notas</label>
+            <input type="text" id="editMovNotas" />
+          </div>
+        </div>
+        <div class="modal-actions modal-actions-right">
+          <button type="button" class="btn-outline" id="btnCancelEditMov">Cancelar</button>
+          <button type="submit" class="btn-primary" id="btnSaveEditMov">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal Producto (Agregar / Editar / Eliminar) -->
   <div class="modal-backdrop hidden" id="productModal" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
     <div class="modal-card">
