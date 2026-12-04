@@ -616,6 +616,35 @@
             <div id="monthlyChartContainer" class="chart-container"></div>
           </div>
 
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Ventas por Producto</h3>
+              <select id="dashVentasPieMode" class="select-compact" aria-label="Métrica de ventas por producto">
+                <option value="cantidad">Por cantidad</option>
+                <option value="ingresos">Por ingresos ($)</option>
+                <option value="ganancia">Por ganancia ($)</option>
+              </select>
+            </div>
+            <div id="dashVentasPieWrap" class="pie-wrap hidden">
+              <div id="dashVentasPie" class="pie-chart" role="img" aria-label="Gráfica de pastel de ventas por producto"></div>
+              <div id="dashVentasPieLegend" class="pie-legend"></div>
+            </div>
+            <div class="table-wrap desktop-only-table">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Producto</th>
+                    <th id="dashVentasColHeader">Cant.</th>
+                    <th>%</th>
+                  </tr>
+                </thead>
+                <tbody id="dashVentasPieBody"></tbody>
+              </table>
+            </div>
+            <div id="dashVentasPieCards" class="ingredients-cards mobile-only-cards"></div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <h3>Desglose por categoría / producto</h3>

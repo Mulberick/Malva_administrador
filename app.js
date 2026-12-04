@@ -851,6 +851,7 @@ function renderDashboard() {
 
   renderMonthlyChart();
   renderCategoryBreakdown(ym);
+  renderDashVentasPie(ym);
   renderDashGastosGenerales(ym);
   renderDashTickets(ym);
   renderFamilySummary(ym);
@@ -1434,6 +1435,131 @@ function initEditTicketModal() {
 }
 
 const PIE_COLORS = ['#4D1D20', '#A63434', '#B26A1D', '#266941', '#7A4B3A', '#5B6D8E', '#9C7A54'];
+
+function renderDashVentasPie(period) {
+  const tbody = $('dashVentasPieBody');
+  const cardsEl = $('dashVentasPieCards');
+  const pieWrap = $('dashVentasPieWrap');
+  const pieEl = $('dashVentasPie');
+  const legendEl = $('dashVentasPieLegend');
+  const colHeader = $('dashVentasColHeader');
+  if (!tbody) return;
+
+  const mode = $('dashVentasPieMode')?.value || 'cantidad';
+  if (colHeader) {
+    colHeader.textContent = mode === 'cantidad' ? 'Cant.' : mode === 'ganancia' ? 'Ganancia' : 'Ingresos';
+  }
+
+  const ventas = state.movimientos.filter(
+    (m) => m.tipo === 'Venta' && matchesPeriod(m.fecha, period)
+  );
+  const byProd = {};
+  ventas.forEach((m) => {
+    const rawConcept = String(m.concepto || '').trim();
+    if (/^Env[íi]o\s*\/\s*Entrega\b/i.test(rawConcept)) return;
+
+    const match = rawConcept.match(/^(\d+)\s*x\s+(.+)$/i);
+    const qty = match ? Math.max(1, parseInt(match[1], 10) || 1) : 1;
+    const name = match ? match[2].trim() : normalizeProductConcept(rawConcept, m.categoria);
+    const ingresos = Number(m.monto_total) || 0;
+
+    let val = qty;
+    if (mode === 'ingresos') {
+      val = ingresos;
+    } else if (mode === 'ganancia') {
+      const prod = state.productos.find(
+        (p) => String(p.nombre || '').trim().toLowerCase() === name.toLowerCase()
+      );
+      const unitCost = prod ? getProductRecipeCost(prod.id) : 0;
+      val = Math.max(0, ingresos - unitCost * qty);
+    }
+
+    byProd[name] = (byProd[name] || 0) + val;
+  });
+
+  const entries = Object.entries(byProd).sort((a, b) => b[1] - a[1]);
+  const total = entries.reduce((s, [, v]) => s + v, 0);
+
+  if (!entries.length || total <= 0) {
+    if (pieWrap) pieWrap.classList.add('hidden');
+    tbody.innerHTML = `<tr><td colspan="3" class="muted">Sin ventas de productos en este periodo.</td></tr>`;
+    if (cardsEl) cardsEl.innerHTML = `<p class="muted">Sin ventas de productos en este periodo.</p>`;
+    return;
+  }
+
+  const fmtVal = (v) => (mode === 'cantidad' ? `${Math.round(v)} pzas` : formatMoney(v));
+
+  if (pieWrap && pieEl && legendEl) {
+    pieWrap.classList.remove('hidden');
+    let accPct = 0;
+    const stops = entries.map(([, val], idx) => {
+      const pct = (val / total) * 100;
+      const start = accPct;
+      accPct += pct;
+      const color = PIE_COLORS[idx % PIE_COLORS.length];
+      return `${color} ${start.toFixed(2)}% ${accPct.toFixed(2)}%`;
+    });
+    pieEl.style.background = `conic-gradient(${stops.join(', ')})`;
+    legendEl.innerHTML = entries
+      .map(([name, val], idx) => {
+        const color = PIE_COLORS[idx % PIE_COLORS.length];
+        const pct = ((val / total) * 100).toFixed(1);
+        return `
+          <div class="pie-legend-item">
+            <span class="pie-dot" style="background: ${color}"></span>
+            <span>${escapeHtml(name)}: <strong>${pct}%</strong></span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  tbody.innerHTML =
+    entries
+      .map(([name, val]) => {
+        const pct = ((val / total) * 100).toFixed(1);
+        return `
+          <tr>
+            <td>${escapeHtml(name)}</td>
+            <td><strong>${fmtVal(val)}</strong></td>
+            <td>${pct}%</td>
+          </tr>
+        `;
+      })
+      .join('') +
+    `<tr style="background: var(--malva-soft); font-weight: 700;">
+      <td>TOTAL</td>
+      <td>${fmtVal(total)}</td>
+      <td>100.0%</td>
+    </tr>`;
+
+  if (cardsEl) {
+    cardsEl.innerHTML =
+      entries
+        .map(([name, val]) => {
+          const pct = ((val / total) * 100).toFixed(1);
+          return `
+            <div class="ing-card">
+              <div class="ing-card-top">
+                <strong>${escapeHtml(name)}</strong>
+                <strong>${fmtVal(val)}</strong>
+              </div>
+              <div class="ing-card-meta">
+                <span>Participación</span>
+                <span>${pct}%</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('') +
+      `<div class="ing-card" style="background: var(--malva-soft);">
+        <div class="ing-card-top">
+          <strong>TOTAL</strong>
+          <strong>${fmtVal(total)}</strong>
+        </div>
+      </div>`;
+  }
+}
 
 function renderDashGastosGenerales(period) {
   const tbody = $('dashGastosGeneralesBody');
@@ -3787,6 +3913,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('dashMonthFilter').addEventListener('change', renderDashboard);
   $('chartYearFilter').addEventListener('change', renderMonthlyChart);
+  $('dashVentasPieMode')?.addEventListener('change', () => renderDashVentasPie($('dashMonthFilter').value));
   $('catBreakdownType').addEventListener('change', () => renderCategoryBreakdown($('dashMonthFilter').value));
   $('cuotasFilter').addEventListener('change', renderMesesTab);
   $('histTicketsTipoFilter')?.addEventListener('change', renderTicketsSummary);
