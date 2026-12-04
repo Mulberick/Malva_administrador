@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MALVA — Control de Pérdidas y Ganancias</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/logo-malva.png" alt="Logo MALVA" class="brand-logo" />
+        <div class="brand-text">
+          <h1>MALVA</h1>
+          <p class="brand-tagline">"se vale antojarse" · Finanzas</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <!-- Selector persistente de responsable por dispositivo -->
+        <div class="device-user-pill" id="deviceUserPill" title="Se guarda automáticamente en este dispositivo">
+          <span class="pill-label">Registrando como:</span>
+          <select id="globalResponsable" aria-label="Responsable del dispositivo"></select>
+        </div>
+
+        <button type="button" class="btn-outline btn-sm" id="btnSyncNow" title="Actualizar datos">
+          ↻ Sincronizar
+        </button>
+
+        <button type="button" class="btn-secondary btn-sm" id="btnOpenSettings">
+          <span class="status-dot" id="sheetStatusDot"></span>
+          <span id="sheetStatusText">Modo Local</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist" aria-label="Secciones principales">
+      <button type="button" class="tab-btn active" data-tab="registrar" role="tab" aria-selected="true">
+        <span>＋</span> Registrar
+      </button>
+      <button type="button" class="tab-btn" data-tab="productos" role="tab" aria-selected="false">
+        <span>🍰</span> Productos
+      </button>
+      <button type="button" class="tab-btn" data-tab="dashboard" role="tab" aria-selected="false">
+        <span>📊</span> Dashboard
+      </button>
+      <button type="button" class="tab-btn" data-tab="meses" role="tab" aria-selected="false">
+        <span>📅</span> Pagos a Meses
+      </button>
+      <button type="button" class="tab-btn" data-tab="historial" role="tab" aria-selected="false">
+        <span>📋</span> Historial
+      </button>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- TAB 1: REGISTRAR -->
+      <section id="tab-registrar" class="tab-panel active">
+        <div class="card form-card">
+          <div class="card-header">
+            <h2>Nuevo movimiento</h2>
+            <p class="muted">Captura rápida de ventas o gastos del negocio</p>
+          </div>
+
+          <form id="movimientoForm" novalidate>
+            <!-- Tipo Toggle -->
+            <div class="type-toggle" role="radiogroup" aria-label="Tipo de movimiento">
+              <button type="button" class="type-btn active-venta" id="btnTipoVenta" data-tipo="Venta">
+                ＋ Venta / Ingreso
+              </button>
+              <button type="button" class="type-btn" id="btnTipoGasto" data-tipo="Gasto">
+                － Gasto / Compra
+              </button>
+            </div>
+            <input type="hidden" id="inputTipo" value="Venta" />
+
+            <!-- Autorrelleno rápido desde Catálogo de Productos (solo para Ventas) -->
+            <div class="venta-autofill-box" id="ventaProductHelper">
+              <div class="form-grid venta-autofill-grid">
+                <div class="field">
+                  <label for="inputVentaProducto">Producto (autorrellena)</label>
+                  <select id="inputVentaProducto">
+                    <option value="">— Captura manual —</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inputVentaTarifa">Tipo de precio</label>
+                  <select id="inputVentaTarifa">
+                    <option value="precio_cliente_individual">Cliente · Individual</option>
+                    <option value="precio_cliente_mayoreo">Cliente · Mayoreo</option>
+                    <option value="precio_empresa_individual">Empresa · Individual</option>
+                    <option value="precio_empresa_mayoreo">Empresa · Mayoreo</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inputVentaCantidad">Cantidad</label>
+                  <input type="number" id="inputVentaCantidad" min="1" step="1" value="1" />
+                </div>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="inputFecha">Fecha</label>
+                <input type="date" id="inputFecha" required />
+              </div>
+
+              <div class="field">
+                <label for="inputMonto">Monto total (MXN)</label>
+                <div class="input-currency">
+                  <span>$</span>
+                  <input type="number" id="inputMonto" step="0.01" min="0.01" placeholder="0.00" required />
+                </div>
+              </div>
+
+              <div class="field field-full">
+                <label for="inputConcepto">Concepto</label>
+                <input type="text" id="inputConcepto" placeholder="Ej. Venta caja de trufas / Compra de cacao y cajas" required />
+              </div>
+
+              <div class="field">
+                <label for="inputCategoria">Categoría</label>
+                <select id="inputCategoria" required></select>
+              </div>
+
+              <div class="field">
+                <label for="inputMetodo">Método de pago</label>
+                <select id="inputMetodo" required></select>
+              </div>
+
+              <div class="field">
+                <label for="inputResponsable">Responsable (guardado en este dispositivo)</label>
+                <select id="inputResponsable" required></select>
+              </div>
+
+              <div class="field">
+                <label for="inputEstado">Estado</label>
+                <select id="inputEstado">
+                  <option value="Pagado">Pagado / Cobrado</option>
+                  <option value="Por reembolsar">Por reembolsar (pagó de su bolsa)</option>
+                  <option value="Pendiente">Pendiente</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Sección Pagos a Meses -->
+            <div class="installments-box" id="installmentsBox">
+              <div class="installments-header">
+                <label class="switch-label">
+                  <input type="checkbox" id="toggleMeses" />
+                  <span>¿Se paga o cobra a meses?</span>
+                </label>
+              </div>
+
+              <div class="installments-body hidden" id="installmentsBody">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="inputMeses">Número de meses</label>
+                    <select id="inputMeses">
+                      <option value="3">3 meses</option>
+                      <option value="6">6 meses</option>
+                      <option value="9">9 meses</option>
+                      <option value="12">12 meses</option>
+                      <option value="18">18 meses</option>
+                      <option value="custom">Otro...</option>
+                    </select>
+                  </div>
+                  <div class="field hidden" id="customMesesField">
+                    <label for="inputMesesCustom">Meses exactos</label>
+                    <input type="number" id="inputMesesCustom" min="2" max="48" value="4" />
+                  </div>
+                  <div class="field">
+                    <label>Cuota mensual estimada</label>
+                    <div class="cuota-preview" id="cuotaPreview">$0.00 / mes</div>
+                  </div>
+                </div>
+                <p class="muted small-note">
+                  Se generará automáticamente el calendario de cuotas mensuales en la pestaña <strong>Pagos a Meses</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div class="field field-full">
+              <label for="inputNotas">Notas (opcional)</label>
+              <input type="text" id="inputNotas" placeholder="Proveedor, cliente, número de pedido..." />
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn-primary btn-lg" id="btnSubmitMovimiento">
+                Guardar movimiento
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 2: PRODUCTOS -->
+      <section id="tab-productos" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Catálogo de Productos</h2>
+            <p class="muted">Haz clic en cualquier producto para editar sus precios o eliminarlo</p>
+          </div>
+          <button type="button" class="btn-primary" id="btnAddProduct">
+            ＋ Agregar producto
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="products-toolbar">
+            <input type="search" id="productSearch" placeholder="Buscar producto..." />
+          </div>
+          <div id="productosGrid" class="products-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Resumen Financiero</h2>
+            <p class="muted">Pérdidas, ganancias y compromisos a meses</p>
+          </div>
+          <div class="filter-inline">
+            <label for="dashMonthFilter">Periodo:</label>
+            <select id="dashMonthFilter"></select>
+          </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-venta">
+            <span class="kpi-label">Ventas del periodo</span>
+            <strong class="kpi-value" id="kpiVentas">$0.00</strong>
+            <span class="kpi-sub" id="kpiVentasCount">0 registros</span>
+          </div>
+
+          <div class="kpi-card kpi-gasto">
+            <span class="kpi-label">Gastos del periodo</span>
+            <strong class="kpi-value" id="kpiGastos">$0.00</strong>
+            <span class="kpi-sub" id="kpiGastosSub">Contado + cuotas del mes</span>
+          </div>
+
+          <div class="kpi-card kpi-neto">
+            <span class="kpi-label">Ganancia neta</span>
+            <strong class="kpi-value" id="kpiNeto">$0.00</strong>
+            <span class="kpi-sub" id="kpiMargen">Margen: 0%</span>
+          </div>
+
+          <div class="kpi-card kpi-meses">
+            <span class="kpi-label">Pendiente a meses (total)</span>
+            <strong class="kpi-value" id="kpiPendienteMeses">$0.00</strong>
+            <span class="kpi-sub" id="kpiCuotasCount">0 cuotas futuras</span>
+          </div>
+        </div>
+
+        <!-- Charts & Breakdowns -->
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Ventas vs. Gastos (últimos 12 meses)</h3>
+                <p class="muted small-note">Arrastra horizontalmente para ver meses anteriores</p>
+              </div>
+            </div>
+            <div id="monthlyChartContainer" class="chart-container"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Desglose por categoría</h3>
+              <select id="catBreakdownType" class="select-compact">
+                <option value="Gasto">Gastos</option>
+                <option value="Venta">Ventas</option>
+              </select>
+            </div>
+            <div id="categoryBreakdown" class="breakdown-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Resumen por familiar</h3>
+            <p class="muted">Control de ventas registradas y reembolsos pendientes</p>
+          </div>
+          <div id="familySummary" class="family-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PAGOS A MESES -->
+      <section id="tab-meses" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Compras y Pagos a Meses</h2>
+            <p class="muted">Seguimiento automático de mensualidades pendientes y pagadas</p>
+          </div>
+          <div class="pill-summary" id="mesesTotalResumen">
+            Comprometido este mes: <strong>$0.00</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Proyección de pagos a meses</h3>
+              <p class="muted small-note">Inicia en el mes actual · Arrastra para ver atrás o haz clic en un mes para ver sus gastos</p>
+            </div>
+          </div>
+          <div id="mesesProjection" class="projection-strip" role="region" aria-label="Proyección mensual de pagos"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="cuotas-header-title">
+              <h3>Cuotas programadas</h3>
+              <div id="cuotasMonthBadge" class="month-filter-chip hidden"></div>
+            </div>
+            <select id="cuotasFilter" class="select-compact">
+              <option value="pendientes">Solo pendientes</option>
+              <option value="todas">Todas las cuotas</option>
+              <option value="pagadas">Solo pagadas</option>
+            </select>
+          </div>
+          <div id="cuotasList" class="cuotas-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: HISTORIAL -->
+      <section id="tab-historial" class="tab-panel">
+        <div class="panel-toolbar">
+          <div>
+            <h2>Historial de Movimientos</h2>
+            <p class="muted">Consulta, filtra o actualiza el estado de cualquier registro</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="filters-bar">
+            <input type="search" id="histSearch" placeholder="Buscar concepto o nota..." />
+            <select id="histTipo">
+              <option value="todos">Todos los tipos</option>
+              <option value="Venta">Solo Ventas</option>
+              <option value="Gasto">Solo Gastos</option>
+            </select>
+            <select id="histResponsable">
+              <option value="todos">Todos los familiares</option>
+            </select>
+            <select id="histEstado">
+              <option value="todos">Todos los estados</option>
+              <option value="Pagado">Pagado</option>
+              <option value="Por reembolsar">Por reembolsar</option>
+              <option value="Pendiente">Pendiente</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Tipo</th>
+                  <th>Concepto</th>
+                  <th>Categoría</th>
+                  <th>Responsable</th>
+                  <th>Meses</th>
+                  <th>Monto</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="historialBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Producto (Agregar / Editar / Eliminar) -->
+  <div class="modal-backdrop hidden" id="productModal" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="productModalTitle">Agregar producto</h2>
+        <button type="button" class="btn-icon" id="btnCloseProductModal" aria-label="Cerrar">✕</button>
+      </div>
+
+      <form id="productForm" novalidate>
+        <input type="hidden" id="prodId" />
+
+        <div class="field">
+          <label for="prodNombre">Nombre del producto</label>
+          <input type="text" id="prodNombre" placeholder="Ej. Pay de jamaica individual" required />
+        </div>
+
+        <div class="price-groups-grid">
+          <div class="price-group-box">
+            <h4>Precios Clientes</h4>
+            <div class="field">
+              <label for="prodClienteInd">Individual (MXN)</label>
+              <div class="input-currency">
+                <span>$</span>
+                <input type="number" id="prodClienteInd" step="0.01" min="0" placeholder="0.00" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="prodClienteMay">Mayoreo (MXN)</label>
+              <div class="input-currency">
+                <span>$</span>
+                <input type="number" id="prodClienteMay" step="0.01" min="0" placeholder="0.00" />
+              </div>
+            </div>
+          </div>
+
+          <div class="price-group-box">
+            <h4>Precios Empresas</h4>
+            <div class="field">
+              <label for="prodEmpresaInd">Individual (MXN)</label>
+              <div class="input-currency">
+                <span>$</span>
+                <input type="number" id="prodEmpresaInd" step="0.01" min="0" placeholder="0.00" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="prodEmpresaMay">Mayoreo (MXN)</label>
+              <div class="input-currency">
+                <span>$</span>
+                <input type="number" id="prodEmpresaMay" step="0.01" min="0" placeholder="0.00" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="prodNotas">Notas / Descripción (opcional)</label>
+          <input type="text" id="prodNotas" placeholder="Ej. Mínimo mayoreo 10 piezas..." />
+        </div>
+
+        <div class="modal-actions modal-actions-between">
+          <button type="button" class="btn-danger-outline hidden" id="btnStartDeleteProduct">
+            🗑 Eliminar producto
+          </button>
+          <div class="modal-actions-right">
+            <button type="button" class="btn-outline" id="btnCancelProduct">Cancelar</button>
+            <button type="submit" class="btn-primary" id="btnSaveProduct">Guardar producto</button>
+          </div>
+        </div>
+
+        <!-- Doble verificación para eliminar -->
+        <div class="delete-confirm-box hidden" id="deleteConfirmBox">
+          <p>
+            <strong>⚠️ Doble verificación:</strong> ¿Estás seguro de eliminar
+            <span id="deleteProductName"></span>? Esta acción también lo borrará de Google Sheets.
+          </p>
+          <div class="delete-confirm-actions">
+            <button type="button" class="btn-outline btn-sm" id="btnCancelDelete">No, conservar</button>
+            <button type="button" class="btn-danger btn-sm" id="btnConfirmDelete">Sí, eliminar definitivamente</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Configuración Google Sheets -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settingsTitle">Conectar con Google Sheets</h2>
+        <button type="button" class="btn-icon" id="btnCloseSettings" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <p class="muted">
+          Actualmente la app funciona en <strong>Modo Local</strong> (guarda en este navegador) o conectada a tu hoja de cálculo compartida de Google.
+        </p>
+
+        <div class="field">
+          <label for="inputScriptUrl">URL de la Web App de Google Apps Script</label>
+          <input type="url" id="inputScriptUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+
+        <div class="field">
+          <label for="inputPin">PIN familiar (configurado en Code.gs)</label>
+          <input type="password" id="inputPin" placeholder="Ingresa el PIN de acceso" autocomplete="current-password" />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnSaveScriptUrl">Guardar y probar conexión</button>
+          <button type="button" class="btn-outline" id="btnUseLocalMode">Usar Modo Local</button>
+        </div>
+
+        <details class="setup-guide">
+          <summary>¿Cómo crear tu Google Sheet nueva en 4 pasos?</summary>
+          <ol>
+            <li>Crea una hoja nueva en <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> (por ejemplo: <em>Malva - Finanzas</em>).</li>
+            <li>En el menú superior ve a <strong>Extensiones → Apps Script</strong>.</li>
+            <li>Borra el código que aparece y pega el contenido del archivo <code>google-apps-script/Code.gs</code> de este proyecto. Guarda y ejecuta la función <code>setup</code> una vez para crear las pestañas <code>Movimientos</code>, <code>Pagos_Meses</code> y <code>Catalogos</code>.</li>
+            <li>Haz clic en <strong>Implementar → Nueva implementación → Aplicación web</strong> (Ejecutar como: <em>Yo</em>, Quién tiene acceso: <em>Cualquier usuario</em>), copia la URL generada y pégala arriba.</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal PIN de acceso familiar -->
+  <div class="modal-backdrop hidden" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="pinModalTitle">🔒 Acceso familiar MALVA</h2>
+      </div>
+      <form id="pinForm" novalidate>
+        <p class="muted" id="pinModalDesc">
+          Ingresa el PIN familiar para conectar con tu hoja de Google Sheets. Se guardará en este dispositivo.
+        </p>
+        <div class="field">
+          <label for="pinPromptInput">PIN de acceso</label>
+          <input type="password" id="pinPromptInput" placeholder="••••" autocomplete="current-password" required />
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn-primary">Entrar</button>
+          <button type="button" class="btn-outline" id="btnPinSwitchLocal">Usar Modo Local</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

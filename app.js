@@ -1,0 +1,1291 @@
+// ============================================================
+// MALVA — Control de Pérdidas y Ganancias
+// ============================================================
+
+const STORAGE_KEYS = {
+  SCRIPT_URL: 'malva_script_url',
+  PIN: 'malva_pin',
+  RESPONSABLE: 'malva_responsable',
+  LOCAL_DATA: 'malva_local_data_v1',
+};
+
+const DEFAULT_CATALOGOS = {
+  categoriasVenta: ['Venta de producto', 'Pedidos especiales', 'Eventos / Mayoreo', 'Otro ingreso'],
+  categoriasGasto: ['Insumos / Ingredientes', 'Empaque', 'Envíos / Entregas', 'Equipo / Utensilios', 'Marketing', 'Servicios', 'Otro gasto'],
+  familiares: ['Mamá', 'Papá', 'Leon', 'Hermana/o'],
+  metodosPago: ['Efectivo', 'Transferencia', 'Tarjeta débito', 'Tarjeta crédito'],
+};
+
+const DEFAULT_PRODUCTS = [
+  {
+    id: 'PROD-1',
+    nombre: 'Pay de jamaica individual',
+    precio_cliente_individual: 0,
+    precio_cliente_mayoreo: 0,
+    precio_empresa_individual: 0,
+    precio_empresa_mayoreo: 0,
+    notas: '',
+  },
+  {
+    id: 'PROD-2',
+    nombre: 'Pay de jamaica grande',
+    precio_cliente_individual: 0,
+    precio_cliente_mayoreo: 0,
+    precio_empresa_individual: 0,
+    precio_empresa_mayoreo: 0,
+    notas: '',
+  },
+  {
+    id: 'PROD-3',
+    nombre: 'Pastel de zanahoria grande',
+    precio_cliente_individual: 0,
+    precio_cliente_mayoreo: 0,
+    precio_empresa_individual: 0,
+    precio_empresa_mayoreo: 0,
+    notas: '',
+  },
+  {
+    id: 'PROD-4',
+    nombre: 'Pastel de zanahoria individual',
+    precio_cliente_individual: 0,
+    precio_cliente_mayoreo: 0,
+    precio_empresa_individual: 0,
+    precio_empresa_mayoreo: 0,
+    notas: '',
+  },
+];
+
+const state = {
+  scriptUrl: localStorage.getItem(STORAGE_KEYS.SCRIPT_URL) || '',
+  pin: localStorage.getItem(STORAGE_KEYS.PIN) || '',
+  responsable: localStorage.getItem(STORAGE_KEYS.RESPONSABLE) || '',
+  movimientos: [],
+  pagosMeses: [],
+  productos: [],
+  catalogos: structuredClone(DEFAULT_CATALOGOS),
+  selectedProjectionMonth: null,
+};
+
+// ---------- Utilidades ----------
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatMoney(num) {
+  const value = Number(num) || 0;
+  return new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+    minimumFractionDigits: 2,
+  }).format(value);
+}
+
+function todayISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function addMonthsISO(isoDate, monthsToAdd) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(y, m - 1 + monthsToAdd, Math.min(d, 28));
+  const yy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function monthKey(isoDate) {
+  return String(isoDate || '').slice(0, 7);
+}
+
+function formatMonthLabel(ym) {
+  if (!ym || ym === 'todos') return 'Todo el historial';
+  const [y, m] = ym.split('-').map(Number);
+  const date = new Date(y, m - 1, 1);
+  return date.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
+}
+
+function showToast(msg) {
+  const container = $('toastContainer');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
+function generateId(prefix = 'MOV') {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function enableDragScroll(el) {
+  if (!el || el.dataset.dragBound === '1') return;
+  el.dataset.dragBound = '1';
+
+  let isDown = false;
+  let startX = 0;
+  let scrollLeft = 0;
+  let moved = false;
+
+  el.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    isDown = true;
+    moved = false;
+    startX = e.pageX - el.offsetLeft;
+    scrollLeft = el.scrollLeft;
+  });
+
+  window.addEventListener('mouseup', () => {
+    isDown = false;
+    el.classList.remove('is-dragging');
+  });
+
+  el.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    const x = e.pageX - el.offsetLeft;
+    const dx = x - startX;
+    if (Math.abs(dx) > 5) {
+      moved = true;
+      el.classList.add('is-dragging');
+      e.preventDefault();
+      el.scrollLeft = scrollLeft - dx;
+    }
+  });
+
+  el.addEventListener(
+    'click',
+    (e) => {
+      if (moved) {
+        e.preventDefault();
+        e.stopPropagation();
+        moved = false;
+      }
+    },
+    true
+  );
+}
+
+function listMonthRange(startYm, endYm) {
+  const [sy, sm] = startYm.split('-').map(Number);
+  const [ey, em] = endYm.split('-').map(Number);
+  const result = [];
+  let y = sy;
+  let m = sm;
+  while (y < ey || (y === ey && m <= em)) {
+    result.push(`${y}-${String(m).padStart(2, '0')}`);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return result;
+}
+
+// ---------- Persistencia (Local / Google Sheets) ----------
+function saveLocalData() {
+  localStorage.setItem(
+    STORAGE_KEYS.LOCAL_DATA,
+    JSON.stringify({
+      movimientos: state.movimientos,
+      pagosMeses: state.pagosMeses,
+      productos: state.productos,
+      catalogos: state.catalogos,
+    })
+  );
+}
+
+function loadLocalData() {
+  const raw = localStorage.getItem(STORAGE_KEYS.LOCAL_DATA);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      state.movimientos = parsed.movimientos || [];
+      state.pagosMeses = parsed.pagosMeses || [];
+      state.productos = parsed.productos || structuredClone(DEFAULT_PRODUCTS);
+      state.catalogos = parsed.catalogos || structuredClone(DEFAULT_CATALOGOS);
+      return;
+    } catch {
+      // fallback to defaults
+    }
+  }
+  state.movimientos = [];
+  state.pagosMeses = [];
+  state.productos = structuredClone(DEFAULT_PRODUCTS);
+  state.catalogos = structuredClone(DEFAULT_CATALOGOS);
+}
+
+function openPinModal(message = '') {
+  const modal = $('pinModal');
+  $('pinModalDesc').textContent =
+    message ||
+    'Ingresa el PIN familiar para conectar con tu hoja de Google Sheets. Se guardará en este dispositivo.';
+  $('pinPromptInput').value = '';
+  modal.classList.remove('hidden');
+  $('pinPromptInput').focus();
+}
+
+async function fetchFromSheet() {
+  if (!state.scriptUrl) {
+    loadLocalData();
+    updateConnectionBadge();
+    renderAll();
+    return;
+  }
+
+  if (!state.pin) {
+    updateConnectionBadge();
+    openPinModal();
+    return;
+  }
+
+  try {
+    const res = await fetch(
+      `${state.scriptUrl}?action=getAll&pin=${encodeURIComponent(state.pin)}`
+    );
+    const data = await res.json();
+    if (data.authError) {
+      state.pin = '';
+      localStorage.removeItem(STORAGE_KEYS.PIN);
+      openPinModal('PIN incorrecto. Verifica el PIN configurado en Code.gs.');
+      return;
+    }
+    if (!data.ok) throw new Error(data.error || 'Error al leer Google Sheet');
+
+    $('pinModal').classList.add('hidden');
+    state.movimientos = data.movimientos || [];
+    state.pagosMeses = data.pagosMeses || [];
+    state.productos = data.productos || [];
+    if (data.catalogos) {
+      state.catalogos = {
+        categoriasVenta: data.catalogos.categoriasVenta?.length ? data.catalogos.categoriasVenta : DEFAULT_CATALOGOS.categoriasVenta,
+        categoriasGasto: data.catalogos.categoriasGasto?.length ? data.catalogos.categoriasGasto : DEFAULT_CATALOGOS.categoriasGasto,
+        familiares: data.catalogos.familiares?.length ? data.catalogos.familiares : DEFAULT_CATALOGOS.familiares,
+        metodosPago: data.catalogos.metodosPago?.length ? data.catalogos.metodosPago : DEFAULT_CATALOGOS.metodosPago,
+      };
+    }
+    updateConnectionBadge();
+    renderAll();
+  } catch (err) {
+    console.error(err);
+    showToast('No se pudo sincronizar con Google Sheets. Revisa la URL.');
+  }
+}
+
+async function postToSheet(payload) {
+  if (!state.scriptUrl) return { ok: true, local: true };
+
+  const res = await fetch(state.scriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ ...payload, pin: state.pin }),
+  });
+  const data = await res.json();
+  if (data.authError) {
+    state.pin = '';
+    localStorage.removeItem(STORAGE_KEYS.PIN);
+    openPinModal('PIN incorrecto o actualizado. Ingrésalo nuevamente.');
+    throw new Error(data.error || 'PIN incorrecto');
+  }
+  if (!data.ok) throw new Error(data.error || 'Error al guardar en Google Sheet');
+  return data;
+}
+
+function updateConnectionBadge() {
+  const dot = $('sheetStatusDot');
+  const txt = $('sheetStatusText');
+  if (state.scriptUrl) {
+    dot.classList.add('connected');
+    txt.textContent = 'Google Sheet';
+  } else {
+    dot.classList.remove('connected');
+    txt.textContent = 'Modo Local';
+  }
+}
+
+// ---------- Responsable automático por dispositivo ----------
+function setDeviceResponsable(name) {
+  state.responsable = name;
+  localStorage.setItem(STORAGE_KEYS.RESPONSABLE, name);
+  $('globalResponsable').value = name;
+  $('inputResponsable').value = name;
+}
+
+function populateCatalogSelects() {
+  const familiares = state.catalogos.familiares;
+
+  // Selector global y del formulario
+  [$('globalResponsable'), $('inputResponsable')].forEach((sel) => {
+    sel.innerHTML = familiares.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
+  });
+
+  if (!state.responsable || !familiares.includes(state.responsable)) {
+    setDeviceResponsable(familiares[0] || '');
+  } else {
+    $('globalResponsable').value = state.responsable;
+    $('inputResponsable').value = state.responsable;
+  }
+
+  // Filtro de historial
+  const histResp = $('histResponsable');
+  const prevHist = histResp.value;
+  histResp.innerHTML =
+    `<option value="todos">Todos los familiares</option>` +
+    familiares.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
+  if (prevHist) histResp.value = prevHist;
+
+  // Métodos de pago
+  $('inputMetodo').innerHTML = state.catalogos.metodosPago
+    .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+    .join('');
+
+  updateCategoryOptions();
+}
+
+function updateCategoryOptions() {
+  const tipo = $('inputTipo').value;
+  const list = tipo === 'Venta' ? state.catalogos.categoriasVenta : state.catalogos.categoriasGasto;
+  $('inputCategoria').innerHTML = list
+    .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+    .join('');
+}
+
+// ---------- Navegación ----------
+function initTabs() {
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        b.classList.remove('active');
+        b.setAttribute('aria-selected', 'false');
+      });
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+      $(`tab-${btn.dataset.tab}`).classList.add('active');
+
+      if (btn.dataset.tab === 'dashboard') {
+        const scrollEl = $('monthlyChartScroll');
+        if (scrollEl) scrollEl.scrollLeft = scrollEl.scrollWidth;
+      }
+      if (btn.dataset.tab === 'meses' && !state.selectedProjectionMonth) {
+        scrollProjectionToCurrent();
+      }
+    });
+  });
+}
+
+// ---------- Formulario de Registro ----------
+function getSelectedMonths() {
+  if (!$('toggleMeses').checked) return 1;
+  const val = $('inputMeses').value;
+  if (val === 'custom') {
+    return Math.max(2, parseInt($('inputMesesCustom').value, 10) || 2);
+  }
+  return parseInt(val, 10) || 1;
+}
+
+function updateCuotaPreview() {
+  const monto = parseFloat($('inputMonto').value) || 0;
+  const meses = getSelectedMonths();
+  const cuota = meses > 0 ? monto / meses : 0;
+  $('cuotaPreview').textContent = `${formatMoney(cuota)} / mes (${meses} meses)`;
+}
+
+function initForm() {
+  $('inputFecha').value = todayISO();
+
+  $('btnTipoVenta').addEventListener('click', () => {
+    $('inputTipo').value = 'Venta';
+    $('btnTipoVenta').classList.add('active-venta');
+    $('btnTipoGasto').classList.remove('active-gasto');
+    $('ventaProductHelper').classList.remove('hidden');
+    updateCategoryOptions();
+  });
+
+  $('btnTipoGasto').addEventListener('click', () => {
+    $('inputTipo').value = 'Gasto';
+    $('btnTipoGasto').classList.add('active-gasto');
+    $('btnTipoVenta').classList.remove('active-venta');
+    $('ventaProductHelper').classList.add('hidden');
+    updateCategoryOptions();
+  });
+
+  ['inputVentaProducto', 'inputVentaTarifa', 'inputVentaCantidad'].forEach((id) => {
+    $(id).addEventListener('change', applyVentaProductAutofill);
+    $(id).addEventListener('input', applyVentaProductAutofill);
+  });
+
+  $('toggleMeses').addEventListener('change', (e) => {
+    $('installmentsBody').classList.toggle('hidden', !e.target.checked);
+    updateCuotaPreview();
+  });
+
+  $('inputMeses').addEventListener('change', (e) => {
+    $('customMesesField').classList.toggle('hidden', e.target.value !== 'custom');
+    updateCuotaPreview();
+  });
+
+  $('inputMesesCustom').addEventListener('input', updateCuotaPreview);
+  $('inputMonto').addEventListener('input', updateCuotaPreview);
+
+  // Sincronización bidireccional del responsable guardado por dispositivo
+  $('globalResponsable').addEventListener('change', (e) => {
+    setDeviceResponsable(e.target.value);
+    showToast(`Dispositivo configurado como: ${e.target.value}`);
+  });
+
+  $('inputResponsable').addEventListener('change', (e) => {
+    setDeviceResponsable(e.target.value);
+  });
+
+  $('movimientoForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const fecha = $('inputFecha').value;
+    const tipo = $('inputTipo').value;
+    const concepto = $('inputConcepto').value.trim();
+    const categoria = $('inputCategoria').value;
+    const montoTotal = parseFloat($('inputMonto').value);
+    const metodoPago = $('inputMetodo').value;
+    const meses = getSelectedMonths();
+    const responsable = $('inputResponsable').value;
+    const estado = $('inputEstado').value;
+    const notas = $('inputNotas').value.trim();
+
+    if (!fecha || !concepto || !montoTotal || montoTotal <= 0) {
+      showToast('Completa fecha, concepto y un monto mayor a 0.');
+      return;
+    }
+
+    setDeviceResponsable(responsable);
+
+    const movId = generateId('MOV');
+    const nuevoMovimiento = {
+      id: movId,
+      fecha,
+      tipo,
+      concepto,
+      categoria,
+      monto_total: Number(montoTotal.toFixed(2)),
+      metodo_pago: metodoPago,
+      meses,
+      responsable,
+      estado,
+      notas,
+    };
+
+    const nuevasCuotas = [];
+    if (meses > 1) {
+      const cuotaBase = Math.floor((montoTotal / meses) * 100) / 100;
+      const resto = Number((montoTotal - cuotaBase * meses).toFixed(2));
+      for (let i = 0; i < meses; i++) {
+        const montoCuota = i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase;
+        nuevasCuotas.push({
+          id_cuota: generateId('CUO'),
+          id_movimiento: movId,
+          tipo,
+          concepto,
+          responsable,
+          numero_cuota: `${i + 1} de ${meses}`,
+          fecha_cobro: addMonthsISO(fecha, i),
+          monto_cuota: montoCuota,
+          pagada: i === 0 && estado === 'Pagado',
+        });
+      }
+    }
+
+    const btn = $('btnSubmitMovimiento');
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+
+    try {
+      await postToSheet({
+        action: 'addMovimiento',
+        movimiento: nuevoMovimiento,
+        cuotas: nuevasCuotas,
+      });
+
+      state.movimientos.unshift(nuevoMovimiento);
+      state.pagosMeses.push(...nuevasCuotas);
+      if (!state.scriptUrl) saveLocalData();
+
+      $('movimientoForm').reset();
+      $('inputFecha').value = todayISO();
+      $('inputTipo').value = tipo;
+      $('inputVentaCantidad').value = '1';
+      $('ventaProductHelper').classList.toggle('hidden', tipo !== 'Venta');
+      $('inputResponsable').value = state.responsable;
+      $('toggleMeses').checked = false;
+      $('installmentsBody').classList.add('hidden');
+      $('customMesesField').classList.add('hidden');
+      updateCategoryOptions();
+      renderAll();
+      showToast('Movimiento guardado correctamente.');
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Error al guardar el movimiento.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Guardar movimiento';
+    }
+  });
+}
+
+// ---------- Dashboard ----------
+function populateMonthFilter() {
+  const monthsSet = new Set([monthKey(todayISO())]);
+  state.movimientos.forEach((m) => monthsSet.add(monthKey(m.fecha)));
+  state.pagosMeses.forEach((c) => monthsSet.add(monthKey(c.fecha_cobro)));
+
+  const sorted = Array.from(monthsSet).filter(Boolean).sort().reverse();
+  const sel = $('dashMonthFilter');
+  const prev = sel.value || monthKey(todayISO());
+
+  sel.innerHTML =
+    sorted.map((ym) => `<option value="${ym}">${formatMonthLabel(ym)}</option>`).join('') +
+    `<option value="todos">Todo el historial</option>`;
+
+  sel.value = sorted.includes(prev) || prev === 'todos' ? prev : sorted[0];
+}
+
+function getPeriodTotals(ym) {
+  const isAll = ym === 'todos';
+
+  // Movimientos de contado (meses === 1)
+  const contado = state.movimientos.filter(
+    (m) => Number(m.meses) <= 1 && (isAll || monthKey(m.fecha) === ym)
+  );
+
+  // Cuotas de movimientos a meses que caen en el periodo
+  const cuotas = state.pagosMeses.filter((c) => isAll || monthKey(c.fecha_cobro) === ym);
+
+  let ventas = 0;
+  let gastos = 0;
+  let ventasCount = 0;
+
+  contado.forEach((m) => {
+    const val = Number(m.monto_total) || 0;
+    if (m.tipo === 'Venta') {
+      ventas += val;
+      ventasCount++;
+    } else {
+      gastos += val;
+    }
+  });
+
+  cuotas.forEach((c) => {
+    const val = Number(c.monto_cuota) || 0;
+    if (c.tipo === 'Venta') {
+      ventas += val;
+      ventasCount++;
+    } else {
+      gastos += val;
+    }
+  });
+
+  return { ventas, gastos, neto: ventas - gastos, ventasCount };
+}
+
+function renderDashboard() {
+  const ym = $('dashMonthFilter').value || monthKey(todayISO());
+  const { ventas, gastos, neto, ventasCount } = getPeriodTotals(ym);
+
+  $('kpiVentas').textContent = formatMoney(ventas);
+  $('kpiVentasCount').textContent = `${ventasCount} registro(s)`;
+  $('kpiGastos').textContent = formatMoney(gastos);
+  $('kpiNeto').textContent = formatMoney(neto);
+
+  const margen = ventas > 0 ? ((neto / ventas) * 100).toFixed(1) : '0.0';
+  $('kpiMargen').textContent = `Margen: ${margen}%`;
+
+  const cuotasPendientes = state.pagosMeses.filter((c) => !c.pagada && c.tipo === 'Gasto');
+  const totalPendienteMeses = cuotasPendientes.reduce((acc, c) => acc + (Number(c.monto_cuota) || 0), 0);
+  $('kpiPendienteMeses').textContent = formatMoney(totalPendienteMeses);
+  $('kpiCuotasCount').textContent = `${cuotasPendientes.length} cuota(s) por pagar`;
+
+  renderMonthlyChart();
+  renderCategoryBreakdown(ym);
+  renderFamilySummary(ym);
+}
+
+function renderMonthlyChart() {
+  const container = $('monthlyChartContainer');
+  const now = new Date();
+  const months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    months.push({ ym, label: formatMonthLabel(ym), ...getPeriodTotals(ym) });
+  }
+
+  const maxVal = Math.max(100, ...months.flatMap((m) => [m.ventas, m.gastos]));
+
+  container.innerHTML = `
+    <div class="chart-scroll" id="monthlyChartScroll" role="region" aria-label="Gráfica de 12 meses, deslizable horizontalmente">
+      <div class="bar-chart">
+        ${months
+          .map((m) => {
+            const vh = Math.round((m.ventas / maxVal) * 140);
+            const gh = Math.round((m.gastos / maxVal) * 140);
+            return `
+              <div class="bar-group" title="${escapeHtml(m.label)}: Ventas ${formatMoney(m.ventas)} | Gastos ${formatMoney(m.gastos)}">
+                <div class="bars-pair">
+                  <div class="bar venta" style="height: ${vh}px"></div>
+                  <div class="bar gasto" style="height: ${gh}px"></div>
+                </div>
+                <span class="bar-label">${escapeHtml(m.label)}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+    <div class="chart-legend">
+      <span><i class="legend-dot" style="background: var(--venta)"></i>Ventas</span>
+      <span><i class="legend-dot" style="background: var(--gasto)"></i>Gastos</span>
+    </div>
+  `;
+
+  const scrollEl = $('monthlyChartScroll');
+  enableDragScroll(scrollEl);
+  scrollEl.scrollLeft = scrollEl.scrollWidth;
+}
+
+function renderCategoryBreakdown(ym) {
+  const type = $('catBreakdownType').value;
+  const isAll = ym === 'todos';
+  const filtered = state.movimientos.filter(
+    (m) => m.tipo === type && (isAll || monthKey(m.fecha) === ym)
+  );
+
+  const byCat = {};
+  filtered.forEach((m) => {
+    byCat[m.categoria] = (byCat[m.categoria] || 0) + (Number(m.monto_total) || 0);
+  });
+
+  const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const total = entries.reduce((acc, [, v]) => acc + v, 0);
+  const container = $('categoryBreakdown');
+
+  if (!entries.length) {
+    container.innerHTML = `<p class="muted">Sin registros de ${type.toLowerCase()} en este periodo.</p>`;
+    return;
+  }
+
+  container.innerHTML = entries
+    .map(([cat, val]) => {
+      const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+      return `
+        <div class="breakdown-row">
+          <div class="breakdown-meta">
+            <span>${escapeHtml(cat)}</span>
+            <span>${formatMoney(val)} (${pct}%)</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function renderFamilySummary(ym) {
+  const isAll = ym === 'todos';
+  const container = $('familySummary');
+  const map = {};
+
+  state.catalogos.familiares.forEach((f) => {
+    map[f] = { ventas: 0, gastos: 0, reembolsar: 0 };
+  });
+
+  state.movimientos.forEach((m) => {
+    if (!isAll && monthKey(m.fecha) !== ym) return;
+    if (!map[m.responsable]) map[m.responsable] = { ventas: 0, gastos: 0, reembolsar: 0 };
+    const val = Number(m.monto_total) || 0;
+    if (m.tipo === 'Venta') map[m.responsable].ventas += val;
+    else map[m.responsable].gastos += val;
+    if (m.estado === 'Por reembolsar') map[m.responsable].reembolsar += val;
+  });
+
+  container.innerHTML = Object.entries(map)
+    .map(
+      ([name, s]) => `
+      <div class="family-card">
+        <h4>${escapeHtml(name)}</h4>
+        <div class="family-stat"><span>Ventas registradas</span><strong>${formatMoney(s.ventas)}</strong></div>
+        <div class="family-stat"><span>Gastos registrados</span><strong>${formatMoney(s.gastos)}</strong></div>
+        <div class="family-stat"><span>Por reembolsar</span><strong style="color: ${s.reembolsar > 0 ? 'var(--warn)' : 'inherit'}">${formatMoney(s.reembolsar)}</strong></div>
+      </div>
+    `
+    )
+    .join('');
+}
+
+// ---------- Pagos a Meses ----------
+function scrollProjectionToCurrent() {
+  const projEl = $('mesesProjection');
+  if (!projEl) return;
+  const nowYm = monthKey(todayISO());
+  const currentBtn = projEl.querySelector(`[data-ym="${nowYm}"]`);
+  if (currentBtn) {
+    projEl.scrollLeft = Math.max(0, currentBtn.offsetLeft - projEl.offsetLeft);
+  }
+}
+
+function renderMesesTab(preserveScroll = false) {
+  const nowYm = monthKey(todayISO());
+  const thisMonthDue = state.pagosMeses
+    .filter((c) => !c.pagada && c.tipo === 'Gasto' && monthKey(c.fecha_cobro) === nowYm)
+    .reduce((acc, c) => acc + (Number(c.monto_cuota) || 0), 0);
+
+  $('mesesTotalResumen').innerHTML = `Comprometido este mes: <strong>${formatMoney(thisMonthDue)}</strong>`;
+
+  // Rango completo de proyecciones según la base de datos (siempre incluyendo al menos el mes actual y 3 meses adelante)
+  const projEl = $('mesesProjection');
+  const prevScroll = projEl.scrollLeft;
+  const cuotaMonths = state.pagosMeses
+    .map((c) => monthKey(c.fecha_cobro))
+    .filter(Boolean)
+    .sort();
+
+  const defaultEndYm = monthKey(addMonthsISO(todayISO(), 3));
+  const minYm = cuotaMonths.length && cuotaMonths[0] < nowYm ? cuotaMonths[0] : nowYm;
+  const maxYm =
+    cuotaMonths.length && cuotaMonths[cuotaMonths.length - 1] > defaultEndYm
+      ? cuotaMonths[cuotaMonths.length - 1]
+      : defaultEndYm;
+
+  const allMonths = listMonthRange(minYm, maxYm);
+
+  projEl.innerHTML = allMonths
+    .map((ym) => {
+      const gastosMes = state.pagosMeses.filter(
+        (c) => c.tipo === 'Gasto' && monthKey(c.fecha_cobro) === ym
+      );
+      const totalPendiente = gastosMes
+        .filter((c) => !c.pagada)
+        .reduce((acc, c) => acc + (Number(c.monto_cuota) || 0), 0);
+      const isCurrent = ym === nowYm;
+      const isSelected = state.selectedProjectionMonth === ym;
+
+      return `
+        <button
+          type="button"
+          class="proj-item ${isCurrent ? 'is-current' : ''} ${isSelected ? 'is-selected' : ''}"
+          data-ym="${escapeHtml(ym)}"
+          aria-pressed="${isSelected}"
+        >
+          <span>${escapeHtml(formatMonthLabel(ym))}${isCurrent ? ' · Hoy' : ''}</span>
+          <strong>${formatMoney(totalPendiente)}</strong>
+          <small>${gastosMes.length} ${gastosMes.length === 1 ? 'gasto' : 'gastos'}</small>
+        </button>
+      `;
+    })
+    .join('');
+
+  enableDragScroll(projEl);
+
+  projEl.querySelectorAll('.proj-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ym = btn.dataset.ym;
+      state.selectedProjectionMonth = state.selectedProjectionMonth === ym ? null : ym;
+      renderMesesTab(true);
+    });
+  });
+
+  if (preserveScroll) {
+    projEl.scrollLeft = prevScroll;
+  } else {
+    scrollProjectionToCurrent();
+  }
+
+  // Chip indicador del mes seleccionado
+  const badgeEl = $('cuotasMonthBadge');
+  if (state.selectedProjectionMonth) {
+    badgeEl.classList.remove('hidden');
+    badgeEl.innerHTML = `
+      <span>Mes: ${escapeHtml(formatMonthLabel(state.selectedProjectionMonth))}</span>
+      <button type="button" id="btnClearMonthProj" aria-label="Ver todos los meses">✕</button>
+    `;
+    $('btnClearMonthProj').addEventListener('click', () => {
+      state.selectedProjectionMonth = null;
+      renderMesesTab(true);
+    });
+  } else {
+    badgeEl.classList.add('hidden');
+    badgeEl.innerHTML = '';
+  }
+
+  const filter = $('cuotasFilter').value;
+  const list = state.pagosMeses
+    .filter((c) => {
+      if (state.selectedProjectionMonth && monthKey(c.fecha_cobro) !== state.selectedProjectionMonth) {
+        return false;
+      }
+      if (filter === 'pendientes') return !c.pagada;
+      if (filter === 'pagadas') return Boolean(c.pagada);
+      return true;
+    })
+    .sort((a, b) => String(a.fecha_cobro).localeCompare(String(b.fecha_cobro)));
+
+  const listEl = $('cuotasList');
+  if (!list.length) {
+    listEl.innerHTML = `<p class="muted">No hay cuotas ${state.selectedProjectionMonth ? `en ${escapeHtml(formatMonthLabel(state.selectedProjectionMonth))}` : 'en esta vista'}.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = list
+    .map(
+      (c) => `
+      <div class="cuota-item ${c.pagada ? 'is-paid' : ''}">
+        <div class="cuota-info">
+          <strong>${escapeHtml(c.concepto)}</strong>
+          <div class="cuota-meta">
+            Cuota ${escapeHtml(c.numero_cuota)} · Vence: ${escapeHtml(c.fecha_cobro)} · ${escapeHtml(c.responsable)}
+          </div>
+        </div>
+        <div class="cuota-right">
+          <strong>${formatMoney(c.monto_cuota)}</strong>
+          <button type="button" class="btn-outline btn-sm" data-cuota-id="${escapeHtml(c.id_cuota)}">
+            ${c.pagada ? '✓ Pagada' : 'Marcar pagada'}
+          </button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  listEl.querySelectorAll('[data-cuota-id]').forEach((btn) => {
+    btn.addEventListener('click', () => toggleCuotaPagada(btn.dataset.cuotaId));
+  });
+}
+
+async function toggleCuotaPagada(idCuota) {
+  const cuota = state.pagosMeses.find((c) => c.id_cuota === idCuota);
+  if (!cuota) return;
+
+  const nuevoEstado = !cuota.pagada;
+  try {
+    await postToSheet({ action: 'toggleCuotaPagada', id_cuota: idCuota, pagada: nuevoEstado });
+    cuota.pagada = nuevoEstado;
+    if (!state.scriptUrl) saveLocalData();
+    renderAll();
+    showToast(nuevoEstado ? 'Cuota marcada como pagada.' : 'Cuota marcada como pendiente.');
+  } catch (err) {
+    showToast(err.message || 'Error al actualizar cuota.');
+  }
+}
+
+// ---------- Historial ----------
+function renderHistorial() {
+  const search = $('histSearch').value.trim().toLowerCase();
+  const tipo = $('histTipo').value;
+  const resp = $('histResponsable').value;
+  const estado = $('histEstado').value;
+
+  const rows = state.movimientos.filter((m) => {
+    if (tipo !== 'todos' && m.tipo !== tipo) return false;
+    if (resp !== 'todos' && m.responsable !== resp) return false;
+    if (estado !== 'todos' && m.estado !== estado) return false;
+    if (search) {
+      const hay = `${m.concepto} ${m.categoria} ${m.notas || ''}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  const tbody = $('historialBody');
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="muted">No hay movimientos que coincidan con el filtro.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((m) => {
+      const tipoBadge = m.tipo === 'Venta' ? 'badge-venta' : 'badge-gasto';
+      const estadoBadge = m.estado === 'Por reembolsar' ? 'badge-warn' : 'badge-neutral';
+      return `
+        <tr>
+          <td>${escapeHtml(m.fecha)}</td>
+          <td><span class="badge ${tipoBadge}">${escapeHtml(m.tipo)}</span></td>
+          <td>${escapeHtml(m.concepto)}</td>
+          <td>${escapeHtml(m.categoria)}</td>
+          <td>${escapeHtml(m.responsable)}</td>
+          <td>${Number(m.meses) > 1 ? `${m.meses}m` : 'Contado'}</td>
+          <td><strong>${formatMoney(m.monto_total)}</strong></td>
+          <td><span class="badge ${estadoBadge}">${escapeHtml(m.estado)}</span></td>
+          <td>
+            ${
+              m.estado !== 'Pagado'
+                ? `<button type="button" class="btn-outline btn-sm" data-mark-paid="${escapeHtml(m.id)}">✓ Pagado</button>`
+                : ''
+            }
+            <button type="button" class="btn-outline btn-sm" data-delete-mov="${escapeHtml(m.id)}" title="Eliminar">🗑</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  tbody.querySelectorAll('[data-mark-paid]').forEach((btn) => {
+    btn.addEventListener('click', () => markMovimientoPaid(btn.dataset.markPaid));
+  });
+  tbody.querySelectorAll('[data-delete-mov]').forEach((btn) => {
+    btn.addEventListener('click', () => deleteMovimiento(btn.dataset.deleteMov));
+  });
+}
+
+async function markMovimientoPaid(id) {
+  const mov = state.movimientos.find((m) => m.id === id);
+  if (!mov) return;
+  try {
+    await postToSheet({ action: 'updateEstadoMovimiento', id, estado: 'Pagado' });
+    mov.estado = 'Pagado';
+    if (!state.scriptUrl) saveLocalData();
+    renderAll();
+    showToast('Estado actualizado a Pagado.');
+  } catch (err) {
+    showToast(err.message || 'Error al actualizar estado.');
+  }
+}
+
+async function deleteMovimiento(id) {
+  if (!confirm('¿Eliminar este movimiento y sus cuotas asociadas?')) return;
+  try {
+    await postToSheet({ action: 'deleteMovimiento', id });
+    state.movimientos = state.movimientos.filter((m) => m.id !== id);
+    state.pagosMeses = state.pagosMeses.filter((c) => c.id_movimiento !== id);
+    if (!state.scriptUrl) saveLocalData();
+    renderAll();
+    showToast('Movimiento eliminado.');
+  } catch (err) {
+    showToast(err.message || 'Error al eliminar.');
+  }
+}
+
+// ---------- Modal Settings ----------
+function initSettingsModal() {
+  const modal = $('settingsModal');
+  $('btnOpenSettings').addEventListener('click', () => {
+    $('inputScriptUrl').value = state.scriptUrl;
+    $('inputPin').value = state.pin;
+    modal.classList.remove('hidden');
+  });
+  $('btnCloseSettings').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+
+  $('btnSaveScriptUrl').addEventListener('click', async () => {
+    const url = $('inputScriptUrl').value.trim();
+    const pin = $('inputPin').value.trim();
+    if (!url.startsWith('https://script.google.com/')) {
+      showToast('Ingresa una URL válida de Google Apps Script.');
+      return;
+    }
+    if (!pin) {
+      showToast('Ingresa el PIN familiar.');
+      return;
+    }
+    state.scriptUrl = url;
+    state.pin = pin;
+    localStorage.setItem(STORAGE_KEYS.SCRIPT_URL, url);
+    localStorage.setItem(STORAGE_KEYS.PIN, pin);
+    modal.classList.add('hidden');
+    await fetchFromSheet();
+    if (state.pin) showToast('Conectado a Google Sheets.');
+  });
+
+  $('btnUseLocalMode').addEventListener('click', () => {
+    state.scriptUrl = '';
+    localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
+    modal.classList.add('hidden');
+    fetchFromSheet();
+    showToast('Cambiado a Modo Local.');
+  });
+
+  $('pinForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pin = $('pinPromptInput').value.trim();
+    if (!pin) {
+      showToast('Ingresa el PIN.');
+      return;
+    }
+    state.pin = pin;
+    localStorage.setItem(STORAGE_KEYS.PIN, pin);
+    await fetchFromSheet();
+    if (state.pin) showToast('Acceso concedido.');
+  });
+
+  $('btnPinSwitchLocal').addEventListener('click', () => {
+    state.scriptUrl = '';
+    localStorage.removeItem(STORAGE_KEYS.SCRIPT_URL);
+    $('pinModal').classList.add('hidden');
+    fetchFromSheet();
+    showToast('Cambiado a Modo Local.');
+  });
+
+  $('btnSyncNow').addEventListener('click', async () => {
+    await fetchFromSheet();
+    showToast('Datos actualizados.');
+  });
+}
+
+// ---------- Autorrelleno de Venta desde Productos ----------
+function populateVentaProductSelect() {
+  const sel = $('inputVentaProducto');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML =
+    `<option value="">— Captura manual —</option>` +
+    state.productos
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
+      .join('');
+  if (prev && state.productos.some((p) => String(p.id) === String(prev))) {
+    sel.value = prev;
+  }
+}
+
+function applyVentaProductAutofill() {
+  const prodId = $('inputVentaProducto').value;
+  if (!prodId) return;
+
+  const prod = state.productos.find((p) => String(p.id) === String(prodId));
+  if (!prod) return;
+
+  const tarifaKey = $('inputVentaTarifa').value;
+  const tarifaLabel = $('inputVentaTarifa').selectedOptions[0]?.textContent || '';
+  const cantidad = Math.max(1, parseInt($('inputVentaCantidad').value, 10) || 1);
+  const precioUnit = Number(prod[tarifaKey]) || 0;
+
+  $('inputConcepto').value = cantidad > 1 ? `${cantidad}x ${prod.nombre}` : prod.nombre;
+
+  if (precioUnit > 0) {
+    $('inputMonto').value = (precioUnit * cantidad).toFixed(2);
+    updateCuotaPreview();
+  }
+
+  // Seleccionar categoría sugerida si existe
+  const catSel = $('inputCategoria');
+  const mayoreoCat = Array.from(catSel.options).find((o) =>
+    o.value.toLowerCase().includes('mayoreo')
+  );
+  const ventaCat = Array.from(catSel.options).find((o) =>
+    o.value.toLowerCase().includes('venta')
+  );
+  if (tarifaKey.includes('mayoreo') && mayoreoCat) {
+    catSel.value = mayoreoCat.value;
+  } else if (ventaCat) {
+    catSel.value = ventaCat.value;
+  }
+
+  $('inputNotas').value = tarifaLabel
+    ? `${tarifaLabel}${precioUnit > 0 ? ` (${formatMoney(precioUnit)} c/u)` : ''}`
+    : '';
+}
+
+// ---------- Productos ----------
+function formatPriceOrDash(val) {
+  const n = Number(val);
+  return n > 0 ? formatMoney(n) : '—';
+}
+
+function renderProductos() {
+  const grid = $('productosGrid');
+  if (!grid) return;
+
+  const query = ($('productSearch')?.value || '').trim().toLowerCase();
+  const list = state.productos.filter((p) => {
+    if (!query) return true;
+    return `${p.nombre} ${p.notas || ''}`.toLowerCase().includes(query);
+  });
+
+  if (!list.length) {
+    grid.innerHTML = `<p class="muted">No hay productos registrados${query ? ' que coincidan con tu búsqueda' : ''}.</p>`;
+    return;
+  }
+
+  grid.innerHTML = list
+    .map(
+      (p) => `
+      <button type="button" class="product-card" data-product-id="${escapeHtml(p.id)}">
+        <div class="product-card-header">
+          <h3>${escapeHtml(p.nombre)}</h3>
+          <span class="product-edit-hint">✎ Editar</span>
+        </div>
+        <div class="product-prices">
+          <div class="product-price-col">
+            <h5>Clientes</h5>
+            <div class="price-line"><span>Indiv.</span><strong>${formatPriceOrDash(p.precio_cliente_individual)}</strong></div>
+            <div class="price-line"><span>Mayoreo</span><strong>${formatPriceOrDash(p.precio_cliente_mayoreo)}</strong></div>
+          </div>
+          <div class="product-price-col">
+            <h5>Empresas</h5>
+            <div class="price-line"><span>Indiv.</span><strong>${formatPriceOrDash(p.precio_empresa_individual)}</strong></div>
+            <div class="price-line"><span>Mayoreo</span><strong>${formatPriceOrDash(p.precio_empresa_mayoreo)}</strong></div>
+          </div>
+        </div>
+        ${p.notas ? `<p class="product-notes">${escapeHtml(p.notas)}</p>` : ''}
+      </button>
+    `
+    )
+    .join('');
+
+  grid.querySelectorAll('[data-product-id]').forEach((card) => {
+    card.addEventListener('click', () => openProductModal(card.dataset.productId));
+  });
+}
+
+function openProductModal(productId = null) {
+  const modal = $('productModal');
+  const isEdit = Boolean(productId);
+  const prod = isEdit ? state.productos.find((p) => String(p.id) === String(productId)) : null;
+
+  $('productModalTitle').textContent = isEdit ? 'Editar producto' : 'Agregar producto';
+  $('btnSaveProduct').textContent = isEdit ? 'Guardar cambios' : 'Guardar producto';
+  $('prodId').value = prod ? prod.id : '';
+  $('prodNombre').value = prod ? prod.nombre : '';
+  $('prodClienteInd').value = prod && prod.precio_cliente_individual > 0 ? prod.precio_cliente_individual : '';
+  $('prodClienteMay').value = prod && prod.precio_cliente_mayoreo > 0 ? prod.precio_cliente_mayoreo : '';
+  $('prodEmpresaInd').value = prod && prod.precio_empresa_individual > 0 ? prod.precio_empresa_individual : '';
+  $('prodEmpresaMay').value = prod && prod.precio_empresa_mayoreo > 0 ? prod.precio_empresa_mayoreo : '';
+  $('prodNotas').value = prod ? prod.notas || '' : '';
+
+  $('btnStartDeleteProduct').classList.toggle('hidden', !isEdit);
+  $('deleteConfirmBox').classList.add('hidden');
+  modal.classList.remove('hidden');
+  $('prodNombre').focus();
+}
+
+function initProductModal() {
+  const modal = $('productModal');
+
+  $('btnAddProduct').addEventListener('click', () => openProductModal(null));
+  $('btnCloseProductModal').addEventListener('click', () => modal.classList.add('hidden'));
+  $('btnCancelProduct').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.add('hidden');
+  });
+
+  $('productSearch').addEventListener('input', renderProductos);
+
+  // Doble verificación de eliminación
+  $('btnStartDeleteProduct').addEventListener('click', () => {
+    $('deleteProductName').textContent = `"${$('prodNombre').value.trim()}"`;
+    $('deleteConfirmBox').classList.remove('hidden');
+  });
+
+  $('btnCancelDelete').addEventListener('click', () => {
+    $('deleteConfirmBox').classList.add('hidden');
+  });
+
+  $('btnConfirmDelete').addEventListener('click', async () => {
+    const id = $('prodId').value;
+    if (!id) return;
+
+    const btn = $('btnConfirmDelete');
+    btn.disabled = true;
+    btn.textContent = 'Eliminando...';
+    try {
+      await postToSheet({ action: 'deleteProducto', id });
+      state.productos = state.productos.filter((p) => String(p.id) !== String(id));
+      if (!state.scriptUrl) saveLocalData();
+      modal.classList.add('hidden');
+      renderProductos();
+      populateVentaProductSelect();
+      showToast('Producto eliminado.');
+    } catch (err) {
+      showToast(err.message || 'Error al eliminar el producto.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sí, eliminar definitivamente';
+    }
+  });
+
+  $('productForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('prodId').value;
+    const nombre = $('prodNombre').value.trim();
+    if (!nombre) {
+      showToast('Escribe el nombre del producto.');
+      return;
+    }
+
+    const producto = {
+      id: id || generateId('PROD'),
+      nombre,
+      precio_cliente_individual: parseFloat($('prodClienteInd').value) || 0,
+      precio_cliente_mayoreo: parseFloat($('prodClienteMay').value) || 0,
+      precio_empresa_individual: parseFloat($('prodEmpresaInd').value) || 0,
+      precio_empresa_mayoreo: parseFloat($('prodEmpresaMay').value) || 0,
+      notas: $('prodNotas').value.trim(),
+    };
+
+    const btn = $('btnSaveProduct');
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+
+    try {
+      const action = id ? 'updateProducto' : 'addProducto';
+      await postToSheet({ action, producto });
+
+      if (id) {
+        const idx = state.productos.findIndex((p) => String(p.id) === String(id));
+        if (idx >= 0) state.productos[idx] = producto;
+      } else {
+        state.productos.push(producto);
+      }
+
+      if (!state.scriptUrl) saveLocalData();
+      modal.classList.add('hidden');
+      renderProductos();
+      populateVentaProductSelect();
+      showToast(id ? 'Producto actualizado.' : 'Producto agregado.');
+    } catch (err) {
+      showToast(err.message || 'Error al guardar el producto.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = id ? 'Guardar cambios' : 'Guardar producto';
+    }
+  });
+}
+
+// ---------- Render All & Init ----------
+function renderAll() {
+  populateCatalogSelects();
+  populateVentaProductSelect();
+  populateMonthFilter();
+  renderProductos();
+  renderDashboard();
+  renderMesesTab();
+  renderHistorial();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  initTabs();
+  initForm();
+  initProductModal();
+  initSettingsModal();
+
+  $('dashMonthFilter').addEventListener('change', renderDashboard);
+  $('catBreakdownType').addEventListener('change', () => renderCategoryBreakdown($('dashMonthFilter').value));
+  $('cuotasFilter').addEventListener('change', renderMesesTab);
+  ['histSearch', 'histTipo', 'histResponsable', 'histEstado'].forEach((id) => {
+    $(id).addEventListener('input', renderHistorial);
+    $(id).addEventListener('change', renderHistorial);
+  });
+
+  fetchFromSheet();
+});
