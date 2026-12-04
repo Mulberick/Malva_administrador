@@ -882,6 +882,49 @@ function doPost(e) {
       return jsonResponse({ ok: true });
     }
 
+    if (body.action === 'addMovimientosBatch') {
+      const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+      ensureMovimientosExtraColumns(movSheet);
+      const movs = Array.isArray(body.movimientos) ? body.movimientos : [];
+      movs.forEach((mov) => {
+        movSheet.appendRow([
+          mov.id,
+          mov.fecha,
+          mov.tipo,
+          mov.concepto,
+          mov.categoria,
+          mov.monto_total,
+          mov.metodo_pago,
+          mov.meses,
+          mov.responsable,
+          mov.estado,
+          mov.notas || '',
+          mov.no_ticket || '',
+          mov.tienda || '',
+          mov.ingrediente_id || '',
+          mov.cantidad || 0,
+          mov.unidad || '',
+        ]);
+      });
+      if (Array.isArray(body.cuotas) && body.cuotas.length > 0) {
+        const cuotasSheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
+        body.cuotas.forEach((c) => {
+          cuotasSheet.appendRow([
+            c.id_cuota,
+            c.id_movimiento,
+            c.tipo,
+            c.concepto,
+            c.responsable,
+            c.numero_cuota,
+            c.fecha_cobro,
+            c.monto_cuota,
+            Boolean(c.pagada),
+          ]);
+        });
+      }
+      return jsonResponse({ ok: true });
+    }
+
     if (body.action === 'toggleCuotaPagada') {
       const sheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
       const data = sheet.getDataRange().getValues();

@@ -7,6 +7,8 @@ const STORAGE_KEYS = {
   PIN: 'malva_pin',
   RESPONSABLE: 'malva_responsable',
   LOCAL_DATA: 'malva_local_data_v1',
+  ORIGIN_BASE: 'malva_origin_base',
+  GAS_SETTINGS: 'malva_gas_settings',
 };
 
 const DEFAULT_CATALOGOS = {
@@ -89,6 +91,18 @@ const state = {
   ingredientes: [],
   recetas: [],
   draftRecipeItems: [],
+  pedidoItems: [],
+  delivery: {
+    map: null,
+    originMarker: null,
+    destMarker: null,
+    routeLine: null,
+    origin: null,
+    dest: null,
+    pinMode: 'dest',
+    distanceKm: 0,
+    isStreetRoute: false,
+  },
   catalogos: structuredClone(DEFAULT_CATALOGOS),
   selectedProjectionMonth: null,
 };
@@ -504,6 +518,8 @@ function initForm() {
     $(id).addEventListener('input', applyMermaProductAutofill);
   });
 
+  initPedidoEntregaControls();
+
   $('inputGastoIngrediente').addEventListener('change', () => {
     const ingId = $('inputGastoIngrediente').value;
     const ing = state.ingredientes.find((i) => String(i.id) === String(ingId));
@@ -568,14 +584,21 @@ function initForm() {
 
     const fecha = $('inputFecha').value;
     const tipo = $('inputTipo').value;
-    const concepto = $('inputConcepto').value.trim();
-    const categoria = $('inputCategoria').value;
-    const montoTotal = parseFloat($('inputMonto').value);
     const metodoPago = $('inputMetodo').value;
     const meses = getSelectedMonths();
     const responsable = $('inputResponsable').value;
     const estado = $('inputEstado').value;
     const notas = $('inputNotas').value.trim();
+    const isPedidoMode = tipo === 'Venta' && $('togglePedidoEntrega')?.checked;
+
+    if (isPedidoMode) {
+      await submitPedidoEntrega({ fecha, metodoPago, meses, responsable, estado, notas });
+      return;
+    }
+
+    const concepto = $('inputConcepto').value.trim();
+    const categoria = $('inputCategoria').value;
+    const montoTotal = parseFloat($('inputMonto').value);
 
     if (!fecha || !concepto || !montoTotal || montoTotal <= 0) {
       showToast('Completa fecha, concepto y un monto mayor a 0.');
@@ -1857,6 +1880,452 @@ function initSettingsModal() {
   });
 }
 
+// ---------- Pedido Grande / Mapa de Entrega y Gasolina ----------
+function loadGasSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.GAS_SETTINGS) || '{}');
+    if (saved.precioLitro) $('gasPrecioLitro').value = saved.precioLitro;
+    if (saved.rendimiento) $('gasRendimiento').value = saved.rendimiento;
+    if (typeof saved.idaVuelta === 'boolean') $('gasIdaVuelta').checked = saved.idaVuelta;
+  } catch {
+    // defaults
+  }
+}
+
+function saveGasSettings() {
+  localStorage.setItem(
+    STORAGE_KEYS.GAS_SETTINGS,
+    JSON.stringify({
+      precioLitro: parseFloat($('gasPrecioLitro').value) || 24,
+      rendimiento: parseFloat($('gasRendimiento').value) || 12,
+      idaVuelta: $('gasIdaVuelta').checked,
+    })
+  );
+}
+
+function setPedidoModeUI(active) {
+  $('ventaSimpleRow').classList.toggle('hidden', active);
+  $('pedidoEntregaPanel').classList.toggle('hidden', !active);
+  ['fieldMontoSimple', 'fieldConceptoSimple', 'fieldCategoriaSimple'].forEach((id) => {
+    $(id).classList.toggle('hidden', active);
+  });
+  if (active) {
+    initDeliveryMap();
+    renderPedidoItems();
+  }
+}
+
+function initPedidoEntregaControls() {
+  loadGasSettings();
+
+  $('togglePedidoEntrega').addEventListener('change', (e) => {
+    setPedidoModeUI(e.target.checked);
+  });
+
+  // Asegurar que al cambiar de tipo a Gasto/Merma se desactive visualmente el modo pedido
+  [$('btnTipoGasto'), $('btnTipoMerma')].forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ['fieldMontoSimple', 'fieldConceptoSimple', 'fieldCategoriaSimple'].forEach((id) => {
+        $(id).classList.remove('hidden');
+      });
+    });
+  });
+
+  $('btnTipoVenta').addEventListener('click', () => {
+    setPedidoModeUI($('togglePedidoEntrega').checked);
+  });
+
+  $('btnAddPedidoItem').addEventListener('click', () => {
+    const prodId = $('pedidoProdSelect').value;
+    const prod = state.productos.find((p) => String(p.id) === String(prodId));
+    if (!prod) return;
+
+    const tarifaKey = $('pedidoTarifaSelect').value;
+    const tarifaLabel = $('pedidoTarifaSelect').selectedOptions[0]?.textContent || '';
+    const cantidad = Math.max(1, parseInt($('pedidoProdQty').value, 10) || 1);
+    const precioUnit = Number(prod[tarifaKey]) || 0;
+
+    state.pedidoItems.push({
+      prodId: prod.id,
+      nombre: prod.nombre,
+      tarifaKey,
+      tarifaLabel,
+      cantidad,
+      precioUnit,
+    });
+    $('pedidoProdQty').value = '1';
+    renderPedidoItems();
+  });
+
+  $('btnPinDestino').addEventListener('click', () => {
+    state.delivery.pinMode = 'dest';
+    $('btnPinDestino').classList.add('active-view');
+    $('btnPinOrigen').classList.remove('active-view');
+  });
+
+  $('btnPinOrigen').addEventListener('click', () => {
+    state.delivery.pinMode = 'origin';
+    $('btnPinOrigen').classList.add('active-view');
+    $('btnPinDestino').classList.remove('active-view');
+  });
+
+  $('btnUseMyLocation').addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      showToast('Tu navegador no soporta GPS.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setOriginPoint(pos.coords.latitude, pos.coords.longitude, true);
+        showToast('Ubicación actual fijada como origen.');
+      },
+      () => showToast('No se pudo obtener tu ubicación actual.')
+    );
+  });
+
+  $('btnSaveOriginBase').addEventListener('click', () => {
+    if (!state.delivery.origin) {
+      showToast('Primero marca el origen en el mapa.');
+      return;
+    }
+    localStorage.setItem(STORAGE_KEYS.ORIGIN_BASE, JSON.stringify(state.delivery.origin));
+    showToast('Origen base guardado en este dispositivo.');
+  });
+
+  $('btnSearchAddress').addEventListener('click', searchDeliveryAddress);
+  $('deliverySearchInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      searchDeliveryAddress();
+    }
+  });
+
+  ['gasPrecioLitro', 'gasRendimiento', 'gasIdaVuelta'].forEach((id) => {
+    $(id).addEventListener('input', () => {
+      saveGasSettings();
+      recalcGasCostOnly();
+    });
+    $(id).addEventListener('change', () => {
+      saveGasSettings();
+      recalcGasCostOnly();
+    });
+  });
+
+  $('inputEnvioMonto').addEventListener('input', updatePedidoTotalBar);
+}
+
+function renderPedidoItems() {
+  const listEl = $('pedidoItemsList');
+  if (!state.pedidoItems.length) {
+    listEl.innerHTML = `<p class="muted small-note">Agrega uno o más productos al pedido.</p>`;
+  } else {
+    listEl.innerHTML = state.pedidoItems
+      .map((item, idx) => {
+        const sub = item.precioUnit * item.cantidad;
+        return `
+          <div class="recipe-item-row">
+            <span><strong>${item.cantidad}x</strong> ${escapeHtml(item.nombre)} <small class="muted">(${escapeHtml(item.tarifaLabel)})</small></span>
+            <span>
+              <strong>${formatMoney(sub)}</strong>
+              <button type="button" data-remove-pedido-idx="${idx}" aria-label="Quitar">✕</button>
+            </span>
+          </div>
+        `;
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-remove-pedido-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.pedidoItems.splice(Number(btn.dataset.removePedidoIdx), 1);
+        renderPedidoItems();
+      });
+    });
+  }
+  updatePedidoTotalBar();
+}
+
+function updatePedidoTotalBar() {
+  const prodTotal = state.pedidoItems.reduce((s, i) => s + i.precioUnit * i.cantidad, 0);
+  const envio = parseFloat($('inputEnvioMonto').value) || 0;
+  $('pedidoTotalBar').innerHTML = `
+    <span>Total del pedido (${state.pedidoItems.length} prod. + envío):</span>
+    <strong>${formatMoney(prodTotal + envio)}</strong>
+  `;
+}
+
+function initDeliveryMap() {
+  if (typeof L === 'undefined') {
+    $('deliveryCostSummary').textContent = 'Mapa no disponible sin conexión.';
+    return;
+  }
+
+  if (!state.delivery.map) {
+    let savedOrigin = null;
+    try {
+      savedOrigin = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORIGIN_BASE) || 'null');
+    } catch {
+      savedOrigin = null;
+    }
+    const start = savedOrigin || { lat: 20.6597, lng: -103.3496 };
+    const map = L.map('deliveryMap').setView([start.lat, start.lng], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(map);
+
+    map.on('click', (e) => {
+      if (state.delivery.pinMode === 'origin') {
+        setOriginPoint(e.latlng.lat, e.latlng.lng, false);
+      } else {
+        setDestPoint(e.latlng.lat, e.latlng.lng);
+      }
+    });
+
+    state.delivery.map = map;
+    setOriginPoint(start.lat, start.lng, false);
+  }
+
+  setTimeout(() => state.delivery.map?.invalidateSize(), 150);
+}
+
+function setOriginPoint(lat, lng, center = false) {
+  const map = state.delivery.map;
+  if (!map) return;
+  state.delivery.origin = { lat, lng };
+  if (state.delivery.originMarker) {
+    state.delivery.originMarker.setLatLng([lat, lng]);
+  } else {
+    state.delivery.originMarker = L.circleMarker([lat, lng], {
+      radius: 8,
+      color: '#4D1D20',
+      fillColor: '#4D1D20',
+      fillOpacity: 0.9,
+    })
+      .addTo(map)
+      .bindPopup('Origen (Inicio)');
+  }
+  if (center) map.setView([lat, lng], 13);
+  if (state.delivery.dest) calculateDeliveryDistance();
+}
+
+function setDestPoint(lat, lng) {
+  const map = state.delivery.map;
+  if (!map) return;
+  state.delivery.dest = { lat, lng };
+  if (state.delivery.destMarker) {
+    state.delivery.destMarker.setLatLng([lat, lng]);
+  } else {
+    state.delivery.destMarker = L.circleMarker([lat, lng], {
+      radius: 8,
+      color: '#266941',
+      fillColor: '#266941',
+      fillOpacity: 0.9,
+    })
+      .addTo(map)
+      .bindPopup('Destino de entrega');
+  }
+  calculateDeliveryDistance();
+}
+
+function haversineKm(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+async function calculateDeliveryDistance() {
+  const o = state.delivery.origin;
+  const d = state.delivery.dest;
+  if (!o || !d) return;
+
+  $('deliveryCostSummary').textContent = 'Calculando ruta...';
+  let km = haversineKm(o, d) * 1.3;
+  let streetMode = false;
+
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${o.lng},${o.lat};${d.lng},${d.lat}?overview=full&geometries=geojson`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.code === 'Ok' && data.routes?.[0]) {
+      km = data.routes[0].distance / 1000;
+      streetMode = true;
+      if (state.delivery.routeLine) state.delivery.map.removeLayer(state.delivery.routeLine);
+      const coords = data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      state.delivery.routeLine = L.polyline(coords, { color: '#4D1D20', weight: 4 }).addTo(
+        state.delivery.map
+      );
+      state.delivery.map.fitBounds(state.delivery.routeLine.getBounds(), { padding: [24, 24] });
+    }
+  } catch {
+    if (state.delivery.routeLine) state.delivery.map.removeLayer(state.delivery.routeLine);
+    state.delivery.routeLine = L.polyline(
+      [
+        [o.lat, o.lng],
+        [d.lat, d.lng],
+      ],
+      { color: '#4D1D20', weight: 3, dashArray: '6,6' }
+    ).addTo(state.delivery.map);
+  }
+
+  state.delivery.distanceKm = km;
+  state.delivery.isStreetRoute = streetMode;
+  recalcGasCostOnly();
+}
+
+function recalcGasCostOnly() {
+  const km = state.delivery.distanceKm;
+  if (!km || km <= 0) return;
+
+  const precioLitro = parseFloat($('gasPrecioLitro').value) || 0;
+  const rendimiento = Math.max(0.1, parseFloat($('gasRendimiento').value) || 12);
+  const idaVuelta = $('gasIdaVuelta').checked;
+  const totalKm = km * (idaVuelta ? 2 : 1);
+  const ratePerKm = precioLitro / rendimiento;
+  const costo = totalKm * ratePerKm;
+
+  $('inputEnvioMonto').value = costo.toFixed(2);
+  $('deliveryCostSummary').textContent = `Distancia ${state.delivery.isStreetRoute ? 'por calle' : 'estimada'}: ${km.toFixed(1)} km (${idaVuelta ? `ida y vuelta: ${totalKm.toFixed(1)} km` : 'solo ida'}) · Tasa: $${ratePerKm.toFixed(2)}/km → ${formatMoney(costo)}`;
+  updatePedidoTotalBar();
+}
+
+async function searchDeliveryAddress() {
+  const q = $('deliverySearchInput').value.trim();
+  if (!q) return;
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`
+    );
+    const data = await res.json();
+    if (!data?.length) {
+      showToast('No se encontró esa dirección.');
+      return;
+    }
+    const lat = parseFloat(data[0].lat);
+    const lng = parseFloat(data[0].lon);
+    setDestPoint(lat, lng);
+    state.delivery.map?.setView([lat, lng], 14);
+  } catch {
+    showToast('No se pudo buscar la dirección.');
+  }
+}
+
+async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, estado, notas }) {
+  const envioMonto = parseFloat($('inputEnvioMonto').value) || 0;
+  if (!state.pedidoItems.length && envioMonto <= 0) {
+    showToast('Agrega al menos un producto al pedido.');
+    return;
+  }
+
+  setDeviceResponsable(responsable);
+  const pedidoId = `PED-${Date.now().toString(36).slice(-5).toUpperCase()}`;
+  const movs = [];
+  const cuotas = [];
+
+  const getSuggestedCat = (tarifaKey) => {
+    const list = state.catalogos.categoriasVenta || [];
+    if (tarifaKey.includes('mayoreo')) {
+      return list.find((c) => c.toLowerCase().includes('mayoreo')) || list[0] || 'Venta de producto';
+    }
+    return list.find((c) => c.toLowerCase().includes('venta')) || list[0] || 'Venta de producto';
+  };
+
+  state.pedidoItems.forEach((item, idx) => {
+    const movId = nextSequentialId('MOV', [...state.movimientos, ...movs], 'id');
+    const montoTotal = Number((item.precioUnit * item.cantidad).toFixed(2));
+    const concepto = item.cantidad > 1 ? `${item.cantidad}x ${item.nombre}` : item.nombre;
+    const mov = {
+      id: movId,
+      fecha,
+      tipo: 'Venta',
+      concepto,
+      categoria: getSuggestedCat(item.tarifaKey),
+      monto_total: montoTotal,
+      metodo_pago: metodoPago,
+      meses,
+      responsable,
+      estado,
+      notas: `${pedidoId} · ${item.tarifaLabel}${notas ? ` · ${notas}` : ''}`,
+      no_ticket: '',
+      tienda: '',
+      ingrediente_id: '',
+      cantidad: 0,
+      unidad: '',
+    };
+    movs.push(mov);
+
+    if (meses > 1) {
+      const cuotaBase = Math.floor((montoTotal / meses) * 100) / 100;
+      const resto = Number((montoTotal - cuotaBase * meses).toFixed(2));
+      for (let i = 0; i < meses; i++) {
+        cuotas.push({
+          id_cuota: nextSequentialId('CUO', [...state.pagosMeses, ...cuotas], 'id_cuota'),
+          id_movimiento: movId,
+          tipo: 'Venta',
+          concepto,
+          responsable,
+          numero_cuota: `${i + 1} de ${meses}`,
+          fecha_cobro: addMonthsISO(fecha, i),
+          monto_cuota: i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase,
+          pagada: i === 0 && estado === 'Pagado',
+        });
+      }
+    }
+  });
+
+  if (envioMonto > 0) {
+    const movId = nextSequentialId('MOV', [...state.movimientos, ...movs], 'id');
+    const kmTxt = state.delivery.distanceKm > 0 ? `${state.delivery.distanceKm.toFixed(1)} km` : 'Entrega';
+    movs.push({
+      id: movId,
+      fecha,
+      tipo: 'Venta',
+      concepto: `Envío / Entrega (${pedidoId})`,
+      categoria: 'Envíos / Entregas',
+      monto_total: Number(envioMonto.toFixed(2)),
+      metodo_pago: metodoPago,
+      meses: 1,
+      responsable,
+      estado,
+      notas: `${pedidoId} · ${kmTxt}${notas ? ` · ${notas}` : ''}`,
+      no_ticket: '',
+      tienda: '',
+      ingrediente_id: '',
+      cantidad: 0,
+      unidad: '',
+    });
+  }
+
+  const btn = $('btnSubmitMovimiento');
+  btn.disabled = true;
+  btn.textContent = 'Guardando pedido...';
+
+  try {
+    await postToSheet({ action: 'addMovimientosBatch', movimientos: movs, cuotas });
+    state.movimientos.unshift(...movs.reverse());
+    state.pagosMeses.push(...cuotas);
+    if (!state.scriptUrl) saveLocalData();
+
+    state.pedidoItems = [];
+    $('inputEnvioMonto').value = '0';
+    $('inputNotas').value = '';
+    $('toggleMeses').checked = false;
+    $('installmentsBody').classList.add('hidden');
+    renderPedidoItems();
+    renderAll();
+    showToast(`Pedido ${pedidoId} guardado (${movs.length} registro(s)).`);
+  } catch (err) {
+    showToast(err.message || 'Error al guardar el pedido.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Guardar movimiento';
+  }
+}
+
 // ---------- Autorrelleno de Muestra / Merma ----------
 function populateMermaProductSelect() {
   const sel = $('inputMermaProducto');
@@ -1910,15 +2379,26 @@ function applyMermaProductAutofill() {
 // ---------- Autorrelleno de Venta desde Productos ----------
 function populateVentaProductSelect() {
   const sel = $('inputVentaProducto');
-  if (!sel) return;
-  const prev = sel.value;
-  sel.innerHTML =
-    `<option value="">— Captura manual —</option>` +
-    state.productos
+  const pedidoSel = $('pedidoProdSelect');
+  if (sel) {
+    const prev = sel.value;
+    sel.innerHTML =
+      `<option value="">— Captura manual —</option>` +
+      state.productos
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
+        .join('');
+    if (prev && state.productos.some((p) => String(p.id) === String(prev))) {
+      sel.value = prev;
+    }
+  }
+  if (pedidoSel) {
+    const prevP = pedidoSel.value;
+    pedidoSel.innerHTML = state.productos
       .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
       .join('');
-  if (prev && state.productos.some((p) => String(p.id) === String(prev))) {
-    sel.value = prev;
+    if (prevP && state.productos.some((p) => String(p.id) === String(prevP))) {
+      pedidoSel.value = prevP;
+    }
   }
 }
 

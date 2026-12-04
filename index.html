@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -115,7 +116,15 @@
 
             <!-- Autorrelleno rápido desde Catálogo de Productos (solo para Ventas) -->
             <div class="venta-autofill-box" id="ventaProductHelper">
-              <div class="form-grid venta-autofill-grid">
+              <div class="venta-mode-bar">
+                <span class="venta-mode-title">Venta rápida</span>
+                <label class="switch-label switch-compact">
+                  <input type="checkbox" id="togglePedidoEntrega" />
+                  <span>🚚 Pedido grande / con entrega</span>
+                </label>
+              </div>
+
+              <div class="form-grid venta-autofill-grid" id="ventaSimpleRow">
                 <div class="field">
                   <label for="inputVentaProducto">Producto (autorrellena)</label>
                   <select id="inputVentaProducto">
@@ -134,6 +143,75 @@
                 <div class="field">
                   <label for="inputVentaCantidad">Cantidad</label>
                   <input type="number" id="inputVentaCantidad" min="1" step="1" value="1" />
+                </div>
+              </div>
+
+              <!-- Panel Pedido grande / con entrega -->
+              <div class="pedido-entrega-panel hidden" id="pedidoEntregaPanel">
+                <div class="pedido-subblock">
+                  <h4>1. Productos del pedido</h4>
+                  <div class="pedido-add-row">
+                    <select id="pedidoProdSelect"></select>
+                    <select id="pedidoTarifaSelect">
+                      <option value="precio_cliente_individual">Cliente · Indiv.</option>
+                      <option value="precio_cliente_mayoreo">Cliente · May.</option>
+                      <option value="precio_empresa_individual">Empresa · Indiv.</option>
+                      <option value="precio_empresa_mayoreo">Empresa · May.</option>
+                    </select>
+                    <input type="number" id="pedidoProdQty" min="1" step="1" value="1" aria-label="Cantidad" />
+                    <button type="button" class="btn-primary btn-sm" id="btnAddPedidoItem">＋</button>
+                  </div>
+                  <div id="pedidoItemsList" class="recipe-items-list"></div>
+                </div>
+
+                <div class="pedido-subblock">
+                  <div class="delivery-header-row">
+                    <h4>2. Entrega y gasolina</h4>
+                    <div class="map-pin-mode">
+                      <button type="button" class="btn-secondary btn-sm active-view" id="btnPinDestino">📍 Destino</button>
+                      <button type="button" class="btn-outline btn-sm" id="btnPinOrigen">🏠 Origen</button>
+                    </div>
+                  </div>
+
+                  <div class="delivery-actions-row">
+                    <button type="button" class="btn-outline btn-sm" id="btnUseMyLocation">📍 Mi ubicación</button>
+                    <button type="button" class="btn-outline btn-sm" id="btnSaveOriginBase">💾 Guardar origen base</button>
+                  </div>
+
+                  <div class="delivery-search-row">
+                    <input type="text" id="deliverySearchInput" placeholder="Buscar colonia o dirección destino..." />
+                    <button type="button" class="btn-secondary btn-sm" id="btnSearchAddress">Buscar</button>
+                  </div>
+
+                  <div id="deliveryMap" class="delivery-map"></div>
+
+                  <div class="gas-grid">
+                    <div class="field">
+                      <label for="gasPrecioLitro">Gasolina ($/L)</label>
+                      <input type="number" id="gasPrecioLitro" step="0.1" min="0" value="24" />
+                    </div>
+                    <div class="field">
+                      <label for="gasRendimiento">Rendimiento (km/L)</label>
+                      <input type="number" id="gasRendimiento" step="0.5" min="1" value="12" />
+                    </div>
+                    <div class="field">
+                      <label for="inputEnvioMonto">Envío a cobrar ($)</label>
+                      <input type="number" id="inputEnvioMonto" step="0.01" min="0" value="0" />
+                    </div>
+                  </div>
+
+                  <label class="switch-label switch-compact">
+                    <input type="checkbox" id="gasIdaVuelta" checked />
+                    <span>Ida y vuelta (×2)</span>
+                  </label>
+                  <p class="muted small-note" id="deliveryCostSummary">
+                    Toca el mapa para marcar el destino de entrega.
+                  </p>
+                </div>
+
+                <div class="pedido-total-bar" id="pedidoTotalBar">
+                  <span>Total del pedido:</span>
+                  <strong>$0.00</strong>
                 </div>
               </div>
             </div>
@@ -183,7 +261,7 @@
                 <input type="date" id="inputFecha" required />
               </div>
 
-              <div class="field">
+              <div class="field" id="fieldMontoSimple">
                 <label for="inputMonto">Monto total (MXN)</label>
                 <div class="input-currency">
                   <span>$</span>
@@ -191,12 +269,12 @@
                 </div>
               </div>
 
-              <div class="field field-full">
+              <div class="field field-full" id="fieldConceptoSimple">
                 <label for="inputConcepto">Concepto</label>
                 <input type="text" id="inputConcepto" placeholder="Ej. Venta caja de trufas / Compra de cacao y cajas" required />
               </div>
 
-              <div class="field">
+              <div class="field" id="fieldCategoriaSimple">
                 <label for="inputCategoria">Categoría</label>
                 <select id="inputCategoria" required></select>
               </div>
@@ -968,6 +1046,7 @@
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
