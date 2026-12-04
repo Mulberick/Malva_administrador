@@ -502,7 +502,7 @@
             </select>
           </div>
 
-          <div class="table-wrap">
+          <div class="table-wrap desktop-only-table">
             <table class="data-table">
               <thead>
                 <tr>
@@ -520,14 +520,14 @@
               <tbody id="historialBody"></tbody>
             </table>
           </div>
+          <div id="historialCards" class="ingredients-cards mobile-only-cards"></div>
         </div>
 
         <div class="card hidden" id="histTicketsCard">
           <div class="card-header">
-            <h3>Gastos Totales por Ticket</h3>
-            <p class="muted">Agrupado por número de ticket y tienda</p>
+            <h3>Gastos por Ticket</h3>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap desktop-only-table">
             <table class="data-table">
               <thead>
                 <tr>
@@ -541,6 +541,7 @@
               <tbody id="ticketsSummaryBody"></tbody>
             </table>
           </div>
+          <div id="ticketsSummaryCards" class="ingredients-cards mobile-only-cards"></div>
         </div>
       </section>
     </main>

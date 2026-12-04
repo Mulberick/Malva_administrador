@@ -1119,6 +1119,7 @@ function updateGastoUnitPreview() {
 
 function renderTicketsSummary() {
   const tbody = $('ticketsSummaryBody');
+  const cardsEl = $('ticketsSummaryCards');
   if (!tbody) return;
 
   const gastos = state.movimientos.filter(
@@ -1138,7 +1139,8 @@ function renderTicketsSummary() {
 
   const rows = Object.values(map).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="muted">No hay gastos con número de ticket o tienda registrados.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="muted">No hay gastos con ticket o tienda.</td></tr>`;
+    if (cardsEl) cardsEl.innerHTML = `<p class="muted">No hay gastos con ticket o tienda.</p>`;
     return;
   }
 
@@ -1155,6 +1157,25 @@ function renderTicketsSummary() {
     `
     )
     .join('');
+
+  if (cardsEl) {
+    cardsEl.innerHTML = rows
+      .map(
+        (r) => `
+        <div class="ing-card">
+          <div class="ing-card-top">
+            <strong>Ticket #${escapeHtml(r.ticket)}</strong>
+            <strong>${formatMoney(r.total)}</strong>
+          </div>
+          <div class="ing-card-meta">
+            <span>${escapeHtml(r.tienda)}</span>
+            <span>${escapeHtml(r.fecha)} · ${r.articulos} art.</span>
+          </div>
+        </div>
+      `
+      )
+      .join('');
+  }
 }
 
 // ---------- Historial ----------
@@ -1177,8 +1198,10 @@ function renderHistorial() {
   });
 
   const tbody = $('historialBody');
+  const cardsEl = $('historialCards');
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="9" class="muted">No hay movimientos que coincidan con el filtro.</td></tr>`;
+    if (cardsEl) cardsEl.innerHTML = `<p class="muted">No hay movimientos que coincidan con el filtro.</p>`;
     return;
   }
 
@@ -1214,11 +1237,52 @@ function renderHistorial() {
     })
     .join('');
 
-  tbody.querySelectorAll('[data-mark-paid]').forEach((btn) => {
-    btn.addEventListener('click', () => markMovimientoPaid(btn.dataset.markPaid));
-  });
-  tbody.querySelectorAll('[data-delete-mov]').forEach((btn) => {
-    btn.addEventListener('click', () => deleteMovimiento(btn.dataset.deleteMov));
+  if (cardsEl) {
+    cardsEl.innerHTML = rows
+      .map((m) => {
+        const tipoBadge =
+          m.tipo === 'Venta'
+            ? 'badge-venta'
+            : m.tipo === 'Gasto'
+              ? 'badge-gasto'
+              : 'badge-warn';
+        const estadoBadge = m.estado === 'Por reembolsar' ? 'badge-warn' : 'badge-neutral';
+        return `
+          <div class="ing-card">
+            <div class="ing-card-top">
+              <span class="badge ${tipoBadge}">${escapeHtml(m.tipo)}</span>
+              <strong>${formatMoney(m.monto_total)}</strong>
+            </div>
+            <div><strong>${escapeHtml(m.concepto)}</strong></div>
+            <div class="ing-card-meta">
+              <span>${escapeHtml(m.categoria)} · ${escapeHtml(m.responsable)}</span>
+              <span>${escapeHtml(m.fecha)}${Number(m.meses) > 1 ? ` · ${m.meses}m` : ''}</span>
+            </div>
+            <div class="hist-card-actions">
+              <span class="badge ${estadoBadge}">${escapeHtml(m.estado)}</span>
+              <div class="hist-card-btns">
+                ${
+                  m.estado !== 'Pagado'
+                    ? `<button type="button" class="btn-outline btn-sm" data-mark-paid="${escapeHtml(m.id)}">✓ Pagado</button>`
+                    : ''
+                }
+                <button type="button" class="btn-outline btn-sm" data-delete-mov="${escapeHtml(m.id)}" title="Eliminar">🗑</button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  [tbody, cardsEl].forEach((container) => {
+    if (!container) return;
+    container.querySelectorAll('[data-mark-paid]').forEach((btn) => {
+      btn.addEventListener('click', () => markMovimientoPaid(btn.dataset.markPaid));
+    });
+    container.querySelectorAll('[data-delete-mov]').forEach((btn) => {
+      btn.addEventListener('click', () => deleteMovimiento(btn.dataset.deleteMov));
+    });
   });
 }
 
