@@ -2068,9 +2068,8 @@ function initDeliveryMap() {
     }
     const start = savedOrigin || { lat: 20.6597, lng: -103.3496 };
     const map = L.map('deliveryMap').setView([start.lat, start.lng], 12);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri',
       maxZoom: 19,
     }).addTo(map);
 
