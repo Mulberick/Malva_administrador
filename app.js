@@ -303,13 +303,13 @@ async function postToSheet(payload) {
 
 function updateConnectionBadge() {
   const dot = $('sheetStatusDot');
-  const txt = $('sheetStatusText');
+  const btn = $('btnOpenSettings');
   if (state.scriptUrl) {
     dot.classList.add('connected');
-    txt.textContent = 'Google Sheet';
+    btn.title = 'Configuración (Conectado a Google Sheet)';
   } else {
     dot.classList.remove('connected');
-    txt.textContent = 'Modo Local';
+    btn.title = 'Configuración (Modo Local)';
   }
 }
 

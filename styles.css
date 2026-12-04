@@ -121,6 +121,11 @@ body {
   outline: none;
 }
 
+.btn-icon-pill {
+  padding: 7px 10px;
+  gap: 6px;
+}
+
 .status-dot {
   width: 8px;
   height: 8px;
