@@ -22,6 +22,7 @@ const SHEETS = {
   RECETAS: 'Recetas',
   COSTEO: 'Costeo_Productos',
   GRAFICAS: 'Graficas',
+  REGISTRO: 'Registro_Rapido',
 };
 
 function onOpen() {
@@ -31,6 +32,44 @@ function onOpen() {
     .addItem('Actualizar tablas de Costeo', 'refreshCosteoSheet')
     .addItem('Actualizar hoja de Gráficas', 'refreshGraficasSheet')
     .addToUi();
+}
+
+function onEdit(e) {
+  if (!e || !e.range) return;
+  const sheet = e.range.getSheet();
+  const name = sheet.getName();
+  const row = e.range.getRow();
+  const col = e.range.getColumn();
+  const ss = e.source;
+
+  // 1. Botón (checkbox) en Costeo_Productos -> G1
+  if (name === SHEETS.COSTEO && row === 1 && col === 7 && e.value === 'TRUE') {
+    e.range.setValue(false);
+    buildCosteoSheet(ss);
+    ss.toast('Tablas de Costeo_Productos actualizadas.', 'MALVA');
+    return;
+  }
+
+  // 2. Botón (checkbox) en Registro_Rapido -> C20
+  if (name === SHEETS.REGISTRO && row === 20 && col === 3 && e.value === 'TRUE') {
+    e.range.setValue(false);
+    submitRegistroRapido(ss, sheet);
+    return;
+  }
+
+  // 3. Auto-ID cuando se edita manualmente una fila en Movimientos, Productos o Ingredientes
+  if (row >= 2 && col > 1 && e.range.getValue() !== '') {
+    const idCell = sheet.getRange(row, 1);
+    if (!idCell.getValue()) {
+      if (name === SHEETS.MOVIMIENTOS) idCell.setValue(genId('MOV'));
+      else if (name === SHEETS.PRODUCTOS) idCell.setValue(genId('PROD'));
+      else if (name === SHEETS.INGREDIENTES) idCell.setValue(genId('ING'));
+    }
+  }
+}
+
+function genId(prefix) {
+  return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
 }
 
 function isAuthorized(pin) {
@@ -99,6 +138,7 @@ function setup() {
   applyDataValidations(ss);
   buildCosteoSheet(ss);
   buildGraficasSheet(ss);
+  buildRegistroRapidoSheet(ss);
 }
 
 function refreshCosteoSheet() {
@@ -259,6 +299,8 @@ function buildCosteoSheet(ss) {
 
   sheet.getRange('A1').setValue('COSTEO DE PRODUCCIÓN POR PRODUCTO — MALVA').setFontSize(14).setFontWeight('bold').setFontColor('#4D1D20');
   sheet.getRange('A2').setValue('Edita los ingredientes y cantidades en cada tabla; los costos unitarios se toman automáticamente de la hoja Ingredientes.').setFontStyle('italic').setFontColor('#765E5A');
+  sheet.getRange('G1').insertCheckboxes().setValue(false);
+  sheet.getRange('H1').setValue('← Clic aquí para actualizar tablas de Costeo').setFontWeight('bold').setFontColor('#4D1D20');
 
   let row = 4;
   productos.forEach((prod, idx) => {
@@ -426,6 +468,148 @@ function buildGraficasSheet(ss) {
   sheet.insertChart(chartMerma);
 
   sheet.autoResizeColumns(1, 13);
+}
+
+function buildRegistroRapidoSheet(ss) {
+  let sheet = ss.getSheetByName(SHEETS.REGISTRO);
+  if (!sheet) sheet = ss.insertSheet(SHEETS.REGISTRO);
+  sheet.clear();
+
+  const catSheet = ss.getSheetByName(SHEETS.CATALOGOS);
+  const ingSheet = ss.getSheetByName(SHEETS.INGREDIENTES);
+
+  sheet.getRange('B1').setValue('REGISTRO RÁPIDO DE MOVIMIENTOS — MALVA').setFontSize(14).setFontWeight('bold').setFontColor('#4D1D20');
+  sheet.getRange('B2').setValue('Llena los campos y marca la casilla "Guardar Movimiento" en C20. El ID y las cuotas a meses se generan solos.').setFontStyle('italic').setFontColor('#765E5A');
+
+  const fields = [
+    ['Fecha', new Date()],
+    ['Tipo', 'Venta'],
+    ['Concepto', ''],
+    ['Categoría', 'Venta de producto'],
+    ['Monto total', 0],
+    ['Método de pago', 'Efectivo'],
+    ['Meses (1 = contado)', 1],
+    ['Responsable', 'Alexia'],
+    ['Estado', 'Pagado'],
+    ['No. Ticket (opcional)', ''],
+    ['Tienda / Proveedor (opcional)', ''],
+    ['Ingrediente ID (opcional)', ''],
+    ['Cantidad (opcional)', 0],
+    ['Unidad (opcional)', 'g'],
+    ['Notas (opcional)', ''],
+  ];
+
+  sheet.getRange(4, 2, fields.length, 2).setValues(fields);
+  sheet.getRange(4, 2, fields.length, 1).setBackground('#4D1D20').setFontColor('#FFFDF9').setFontWeight('bold');
+  sheet.getRange(4, 3, fields.length, 1).setBackground('#FFFDF9').setBorder(true, true, true, true, true, true);
+
+  sheet.getRange('C4').setNumberFormat('yyyy-mm-dd');
+  sheet.getRange('C8').setNumberFormat('$#,##0.00');
+  sheet.getRange('C10').setNumberFormat('0');
+  sheet.getRange('C16').setNumberFormat('#,##0.00');
+
+  // Selects del formulario
+  sheet.getRange('C5').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Venta', 'Gasto', 'Muestra', 'Merma'], true).build());
+  sheet.getRange('C7').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('A2:B50'), true).build());
+  sheet.getRange('C9').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('D2:D50'), true).build());
+  sheet.getRange('C11').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('C2:C50'), true).build());
+  sheet.getRange('C12').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Pagado', 'Por reembolsar', 'Pendiente'], true).build());
+  sheet.getRange('C15').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('A2:A100'), true).build());
+  sheet.getRange('C17').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['g', 'kg', 'ml', 'L', 'pza'], true).build());
+
+  // Botón checkbox para guardar en fila 20
+  sheet.getRange('B20').setValue('✅ Guardar Movimiento').setBackground('#266941').setFontColor('#FFFDF9').setFontWeight('bold');
+  sheet.getRange('C20').insertCheckboxes().setValue(false).setBackground('#E7F3EC');
+
+  sheet.setColumnWidth(2, 230);
+  sheet.setColumnWidth(3, 280);
+}
+
+function submitRegistroRapido(ss, regSheet) {
+  const vals = regSheet.getRange('C4:C18').getValues().map((r) => r[0]);
+  const fechaRaw = vals[0];
+  const tipo = String(vals[1] || 'Venta').trim();
+  const concepto = String(vals[2] || '').trim();
+  const categoria = String(vals[3] || '').trim();
+  const monto = Number(vals[4]) || 0;
+  const metodo = String(vals[5] || 'Efectivo').trim();
+  const meses = Math.max(1, parseInt(vals[6], 10) || 1);
+  const responsable = String(vals[7] || '').trim();
+  const estado = String(vals[8] || 'Pagado').trim();
+  const noTicket = String(vals[9] || '').trim();
+  const tienda = String(vals[10] || '').trim();
+  const ingId = String(vals[11] || '').trim();
+  let cantidad = Number(vals[12]) || 0;
+  let unidad = String(vals[13] || '').trim();
+  const notas = String(vals[14] || '').trim();
+
+  if (!fechaRaw || !concepto || monto <= 0) {
+    ss.toast('Completa Fecha, Concepto y un Monto mayor a 0.', 'Faltan datos');
+    return;
+  }
+
+  if (unidad === 'kg') {
+    cantidad = Number((cantidad * 1000).toFixed(2));
+    unidad = 'g';
+  } else if (unidad === 'L') {
+    cantidad = Number((cantidad * 1000).toFixed(2));
+    unidad = 'ml';
+  }
+
+  const fechaObj = fechaRaw instanceof Date ? fechaRaw : new Date(fechaRaw);
+  const fechaISO = Utilities.formatDate(fechaObj, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const movId = genId('MOV');
+
+  const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+  ensureMovimientosExtraColumns(movSheet);
+  movSheet.appendRow([
+    movId,
+    fechaISO,
+    tipo,
+    concepto,
+    categoria,
+    monto,
+    metodo,
+    meses,
+    responsable,
+    estado,
+    notas,
+    noTicket,
+    tienda,
+    ingId,
+    cantidad,
+    unidad,
+  ]);
+
+  if (meses > 1 && (tipo === 'Venta' || tipo === 'Gasto')) {
+    const cuotasSheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
+    const cuotaBase = Math.floor((monto / meses) * 100) / 100;
+    const resto = Number((monto - cuotaBase * meses).toFixed(2));
+    for (let i = 0; i < meses; i++) {
+      const d = new Date(fechaObj.getFullYear(), fechaObj.getMonth() + i, Math.min(fechaObj.getDate(), 28));
+      const fCobro = Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      const mCuota = i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase;
+      cuotasSheet.appendRow([
+        genId('CUO'),
+        movId,
+        tipo,
+        concepto,
+        responsable,
+        `${i + 1} de ${meses}`,
+        fCobro,
+        mCuota,
+        i === 0 && estado === 'Pagado',
+      ]);
+    }
+  }
+
+  // Limpiar campos variables conservando fecha y responsable
+  regSheet.getRange('C6').setValue('');
+  regSheet.getRange('C8').setValue(0);
+  regSheet.getRange('C10').setValue(1);
+  regSheet.getRange('C13:C16').setValues([[''], [''], [''], [0]]);
+  regSheet.getRange('C18').setValue('');
+  ss.toast(`Movimiento "${concepto}" guardado con ID ${movId}.`, 'MALVA');
 }
 
 function ensureRecetasSheet(ss) {
@@ -601,6 +785,7 @@ function doPost(e) {
         p.precio_empresa_mayoreo || 0,
         p.notas || '',
       ]);
+      buildCosteoSheet(ss);
       return jsonResponse({ ok: true });
     }
 
@@ -624,11 +809,13 @@ function doPost(e) {
           break;
         }
       }
+      buildCosteoSheet(ss);
       return jsonResponse({ ok: true });
     }
 
     if (body.action === 'deleteProducto') {
       deleteRowsByColumn(ensureProductosSheet(ss), 0, body.id);
+      buildCosteoSheet(ss);
       return jsonResponse({ ok: true });
     }
 
@@ -694,6 +881,7 @@ function doPost(e) {
           item.cantidad_receta || 0,
         ]);
       });
+      buildCosteoSheet(ss);
       return jsonResponse({ ok: true });
     }
 
