@@ -655,27 +655,55 @@ function populateMonthFilter() {
   state.movimientos.forEach((m) => monthsSet.add(monthKey(m.fecha)));
   state.pagosMeses.forEach((c) => monthsSet.add(monthKey(c.fecha_cobro)));
 
-  const sorted = Array.from(monthsSet).filter(Boolean).sort().reverse();
+  const sortedMonths = Array.from(monthsSet).filter(Boolean).sort().reverse();
+  const yearsSet = new Set([String(new Date().getFullYear())]);
+  sortedMonths.forEach((ym) => {
+    const y = ym.slice(0, 4);
+    if (/^\d{4}$/.test(y)) yearsSet.add(y);
+  });
+  const sortedYears = Array.from(yearsSet).sort().reverse();
+
   const sel = $('dashMonthFilter');
   const prev = sel.value || monthKey(todayISO());
 
-  sel.innerHTML =
-    sorted.map((ym) => `<option value="${ym}">${formatMonthLabel(ym)}</option>`).join('') +
-    `<option value="todos">Todo el historial</option>`;
+  const monthOpts = sortedMonths
+    .map((ym) => `<option value="${ym}">${formatMonthLabel(ym)}</option>`)
+    .join('');
+  const yearOpts = sortedYears
+    .map((y) => `<option value="year:${y}">Año ${y} (Todos los meses)</option>`)
+    .join('');
 
-  sel.value = sorted.includes(prev) || prev === 'todos' ? prev : sorted[0];
+  sel.innerHTML = `
+    <optgroup label="Por mes">${monthOpts}</optgroup>
+    <optgroup label="Por año">${yearOpts}</optgroup>
+    <option value="todos">Todo el historial</option>
+  `;
+
+  const validValues = new Set([
+    ...sortedMonths,
+    ...sortedYears.map((y) => `year:${y}`),
+    'todos',
+  ]);
+  sel.value = validValues.has(prev) ? prev : sortedMonths[0];
 }
 
-function getPeriodTotals(ym) {
-  const isAll = ym === 'todos';
+function matchesPeriod(isoDate, period) {
+  if (!period || period === 'todos') return true;
+  if (period.startsWith('year:')) {
+    const y = period.slice(5);
+    return String(isoDate || '').startsWith(`${y}-`);
+  }
+  return monthKey(isoDate) === period;
+}
 
+function getPeriodTotals(period) {
   // Movimientos de contado (meses === 1)
   const contado = state.movimientos.filter(
-    (m) => Number(m.meses) <= 1 && (isAll || monthKey(m.fecha) === ym)
+    (m) => Number(m.meses) <= 1 && matchesPeriod(m.fecha, period)
   );
 
   // Cuotas de movimientos a meses que caen en el periodo
-  const cuotas = state.pagosMeses.filter((c) => isAll || monthKey(c.fecha_cobro) === ym);
+  const cuotas = state.pagosMeses.filter((c) => matchesPeriod(c.fecha_cobro, period));
 
   let ventas = 0;
   let gastos = 0;
@@ -805,11 +833,10 @@ function renderMonthlyChart() {
   }
 }
 
-function renderCategoryBreakdown(ym) {
+function renderCategoryBreakdown(period) {
   const type = $('catBreakdownType').value;
-  const isAll = ym === 'todos';
   const filtered = state.movimientos.filter(
-    (m) => m.tipo === type && (isAll || monthKey(m.fecha) === ym)
+    (m) => m.tipo === type && matchesPeriod(m.fecha, period)
   );
 
   const byCat = {};
@@ -844,8 +871,7 @@ function renderCategoryBreakdown(ym) {
     .join('');
 }
 
-function renderFamilySummary(ym) {
-  const isAll = ym === 'todos';
+function renderFamilySummary(period) {
   const container = $('familySummary');
   const map = {};
 
@@ -854,11 +880,11 @@ function renderFamilySummary(ym) {
   });
 
   state.movimientos.forEach((m) => {
-    if (!isAll && monthKey(m.fecha) !== ym) return;
+    if (!matchesPeriod(m.fecha, period)) return;
     if (!map[m.responsable]) map[m.responsable] = { ventas: 0, gastos: 0, reembolsar: 0 };
     const val = Number(m.monto_total) || 0;
     if (m.tipo === 'Venta') map[m.responsable].ventas += val;
-    else map[m.responsable].gastos += val;
+    else if (m.tipo === 'Gasto') map[m.responsable].gastos += val;
     if (m.estado === 'Por reembolsar') map[m.responsable].reembolsar += val;
   });
 
