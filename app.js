@@ -565,7 +565,8 @@ function initForm() {
     const ingredienteId = tipo === 'Gasto' ? $('inputGastoIngrediente').value : '';
     const rawQty = tipo === 'Gasto' ? parseFloat($('inputGastoCantidad').value) || 0 : 0;
     const rawUnit = tipo === 'Gasto' ? $('inputGastoUnidad').value : '';
-    const normalized = normalizeCantidad(rawQty, rawUnit);
+    const ingObj = state.ingredientes.find((i) => String(i.id) === String(ingredienteId));
+    const normalized = normalizeCantidad(rawQty, rawUnit, ingObj?.unidad_base || '');
 
     const movId = generateId('MOV');
     const nuevoMovimiento = {
@@ -1069,10 +1070,15 @@ async function toggleCuotaPagada(idCuota) {
 }
 
 // ---------- Helpers Gastos, Tickets e Ingredientes ----------
-function normalizeCantidad(qty, unit) {
+function normalizeCantidad(qty, unit, baseUnit = '') {
   const n = Number(qty) || 0;
-  if (unit === 'kg') return { cantidad: Number((n * 1000).toFixed(2)), unidad: 'g' };
-  if (unit === 'L') return { cantidad: Number((n * 1000).toFixed(2)), unidad: 'ml' };
+  if (unit === 'kg') return { cantidad: Number((n * 1000).toFixed(4)), unidad: 'g' };
+  if (unit === 'lb') return { cantidad: Number((n * 453.592).toFixed(4)), unidad: 'g' };
+  if (unit === 'oz') {
+    if (baseUnit === 'ml') return { cantidad: Number((n * 29.5735).toFixed(4)), unidad: 'ml' };
+    return { cantidad: Number((n * 28.3495).toFixed(4)), unidad: 'g' };
+  }
+  if (unit === 'L') return { cantidad: Number((n * 1000).toFixed(4)), unidad: 'ml' };
   return { cantidad: n, unidad: unit || '' };
 }
 
@@ -1097,11 +1103,13 @@ function updateGastoUnitPreview() {
   const monto = parseFloat($('inputMonto').value) || 0;
   const rawQty = parseFloat($('inputGastoCantidad').value) || 0;
   const rawUnit = $('inputGastoUnidad').value;
-  const { cantidad, unidad } = normalizeCantidad(rawQty, rawUnit);
+  const ingId = $('inputGastoIngrediente').value;
+  const ingObj = state.ingredientes.find((i) => String(i.id) === String(ingId));
+  const { cantidad, unidad } = normalizeCantidad(rawQty, rawUnit, ingObj?.unidad_base || '');
 
   if (monto > 0 && cantidad > 0) {
     const unitCost = monto / cantidad;
-    el.textContent = `Costo unitario: $${unitCost.toFixed(4)} / ${unidad} (${cantidad} ${unidad})`;
+    el.textContent = `Costo unitario: $${unitCost.toFixed(4)} / ${unidad} (${Number(cantidad.toFixed(2))} ${unidad})`;
   } else {
     el.textContent = 'Costo unitario: —';
   }
@@ -1518,7 +1526,8 @@ function getIngredientStats(ingId) {
 
 function renderIngredientes() {
   const tbody = $('ingredientesBody');
-  if (!tbody) return;
+  const cardsEl = $('ingredientesCards');
+  if (!tbody || !cardsEl) return;
 
   const q = ($('ingredienteSearch')?.value || '').trim().toLowerCase();
   const list = state.ingredientes.filter((i) => {
@@ -1527,7 +1536,8 @@ function renderIngredientes() {
   });
 
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="muted">No hay ingredientes registrados.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">No hay ingredientes registrados.</td></tr>`;
+    cardsEl.innerHTML = `<p class="muted">No hay ingredientes registrados.</p>`;
     return;
   }
 
@@ -1535,24 +1545,61 @@ function renderIngredientes() {
     .map((ing) => {
       const s = getIngredientStats(ing.id);
       return `
-        <tr>
+        <tr class="clickable-row" data-edit-ing="${escapeHtml(ing.id)}" title="Clic para editar">
           <td><strong>${escapeHtml(ing.nombre)}</strong></td>
           <td>${escapeHtml(ing.categoria)}</td>
           <td>${formatMoney(s.gastoAcumulado)}</td>
           <td>${s.cantidadTotal.toFixed(2)}</td>
           <td>${escapeHtml(s.unidad)}</td>
           <td><strong>$${s.costoPromedio.toFixed(4)}</strong></td>
-          <td>
-            <button type="button" class="btn-outline btn-sm" data-edit-ing="${escapeHtml(ing.id)}">✎ Editar</button>
-          </td>
         </tr>
       `;
     })
     .join('');
 
-  tbody.querySelectorAll('[data-edit-ing]').forEach((btn) => {
-    btn.addEventListener('click', () => openIngredienteModal(btn.dataset.editIng));
+  cardsEl.innerHTML = list
+    .map((ing) => {
+      const s = getIngredientStats(ing.id);
+      return `
+        <button type="button" class="ing-card" data-edit-ing="${escapeHtml(ing.id)}">
+          <div class="ing-card-top">
+            <strong>${escapeHtml(ing.nombre)}</strong>
+            <span>$${s.costoPromedio.toFixed(4)} / ${escapeHtml(s.unidad)}</span>
+          </div>
+          <div class="ing-card-meta">
+            <span>${escapeHtml(ing.categoria)}</span>
+            <span>Acum: ${formatMoney(s.gastoAcumulado)} (${s.cantidadTotal.toFixed(1)} ${escapeHtml(s.unidad)})</span>
+          </div>
+        </button>
+      `;
+    })
+    .join('');
+
+  [tbody, cardsEl].forEach((container) => {
+    container.querySelectorAll('[data-edit-ing]').forEach((el) => {
+      el.addEventListener('click', () => openIngredienteModal(el.dataset.editIng));
+    });
   });
+}
+
+function updateIngCalc() {
+  const baseUnit = $('ingUnidad').value || 'g';
+  $('ingBaseUnitLabel').textContent = baseUnit;
+
+  const precio = parseFloat($('ingPrecioCompra').value) || 0;
+  const cant = parseFloat($('ingCantCompra').value) || 0;
+  const unit = $('ingUnidadCompra').value;
+
+  if (precio > 0 && cant > 0) {
+    const norm = normalizeCantidad(cant, unit, baseUnit);
+    if (norm.cantidad > 0) {
+      const perUnit = precio / norm.cantidad;
+      $('ingCostoManual').value = perUnit.toFixed(4);
+      $('ingCalcPreview').textContent = `${formatMoney(precio)} ÷ ${Number(norm.cantidad.toFixed(2))} ${norm.unidad} = $${perUnit.toFixed(4)} / ${baseUnit}`;
+      return;
+    }
+  }
+  $('ingCalcPreview').textContent = `Ingresa precio y peso para calcular por ${baseUnit}.`;
 }
 
 function openIngredienteModal(ingId = null) {
@@ -1564,8 +1611,16 @@ function openIngredienteModal(ingId = null) {
   $('ingId').value = ing ? ing.id : '';
   $('ingNombre').value = ing ? ing.nombre : '';
   $('ingCategoria').value = ing ? ing.categoria || 'Ingredientes' : 'Ingredientes';
-  $('ingUnidad').value = ing ? ing.unidad_base || 'g' : 'g';
+  const baseUnit = ing ? ing.unidad_base || 'g' : 'g';
+  $('ingUnidad').value = baseUnit;
+  $('ingBaseUnitLabel').textContent = baseUnit;
   $('ingCostoManual').value = ing && ing.costo_unitario_manual > 0 ? ing.costo_unitario_manual : '';
+
+  $('ingPrecioCompra').value = '';
+  $('ingCantCompra').value = '1';
+  $('ingUnidadCompra').value = baseUnit === 'ml' ? 'L' : baseUnit === 'pza' ? 'pza' : 'kg';
+  $('ingCalcPreview').textContent = `Ingresa precio y peso para calcular por ${baseUnit}.`;
+
   $('btnDeleteIngrediente').classList.toggle('hidden', !isEdit);
   modal.classList.remove('hidden');
   $('ingNombre').focus();
@@ -1580,6 +1635,11 @@ function initIngredienteModal() {
     if (e.target === modal) modal.classList.add('hidden');
   });
   $('ingredienteSearch').addEventListener('input', renderIngredientes);
+
+  ['ingPrecioCompra', 'ingCantCompra', 'ingUnidadCompra', 'ingUnidad'].forEach((id) => {
+    $(id).addEventListener('input', updateIngCalc);
+    $(id).addEventListener('change', updateIngCalc);
+  });
 
   $('btnDeleteIngrediente').addEventListener('click', async () => {
     const id = $('ingId').value;

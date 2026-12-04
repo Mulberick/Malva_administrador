@@ -17,19 +17,18 @@
         <img src="assets/logo-malva.png" alt="Logo MALVA" class="brand-logo" />
         <div class="brand-text">
           <h1>MALVA</h1>
-          <p class="brand-tagline">"se vale antojarse" · Finanzas</p>
+          <p class="brand-tagline">Finanzas</p>
         </div>
       </div>
 
       <div class="topbar-controls">
-        <!-- Selector persistente de responsable por dispositivo -->
-        <div class="device-user-pill" id="deviceUserPill" title="Se guarda automáticamente en este dispositivo">
-          <span class="pill-label">Registrando como:</span>
-          <select id="globalResponsable" aria-label="Responsable del dispositivo"></select>
+        <div class="device-user-pill" id="deviceUserPill" title="Guardado en este dispositivo">
+          <span class="pill-label">Usuario:</span>
+          <select id="globalResponsable" aria-label="Responsable"></select>
         </div>
 
-        <button type="button" class="btn-outline btn-sm" id="btnSyncNow" title="Actualizar datos">
-          ↻ Sincronizar
+        <button type="button" class="btn-outline btn-sm" id="btnSyncNow" title="Sincronizar">
+          ↻
         </button>
 
         <button type="button" class="btn-secondary btn-icon-pill" id="btnOpenSettings" aria-label="Configuración" title="Configuración (Modo Local)">
@@ -71,7 +70,6 @@
         <div class="card form-card">
           <div class="card-header">
             <h2>Nuevo movimiento</h2>
-            <p class="muted">Captura rápida de ventas o gastos del negocio</p>
           </div>
 
           <form id="movimientoForm" novalidate>
@@ -111,7 +109,7 @@
                 </div>
               </div>
               <p class="muted small-note" id="mermaCostPreview">
-                Costo calculado por receta (no duplica el gasto de insumos en caja).
+                Costo calculado por receta.
               </p>
             </div>
 
@@ -164,11 +162,13 @@
                 <div class="field">
                   <label for="inputGastoUnidad">Unidad</label>
                   <select id="inputGastoUnidad">
-                    <option value="g">g (gramos)</option>
-                    <option value="kg">kg (kilos → g)</option>
-                    <option value="ml">ml (mililitros)</option>
-                    <option value="L">L (litros → ml)</option>
-                    <option value="pza">pza (piezas)</option>
+                    <option value="g">g</option>
+                    <option value="kg">kg</option>
+                    <option value="oz">oz</option>
+                    <option value="lb">lb</option>
+                    <option value="ml">ml</option>
+                    <option value="L">L</option>
+                    <option value="pza">pza</option>
                   </select>
                 </div>
               </div>
@@ -253,11 +253,13 @@
                 <div class="field">
                   <label for="inputGastoUnidad">Unidad</label>
                   <select id="inputGastoUnidad">
-                    <option value="g">g (gramos)</option>
-                    <option value="kg">kg (kilos → g)</option>
-                    <option value="ml">ml (mililitros)</option>
-                    <option value="L">L (litros → ml)</option>
-                    <option value="pza">pza (piezas)</option>
+                    <option value="g">g</option>
+                    <option value="kg">kg</option>
+                    <option value="oz">oz</option>
+                    <option value="lb">lb</option>
+                    <option value="ml">ml</option>
+                    <option value="L">L</option>
+                    <option value="pza">pza</option>
                   </select>
                 </div>
               </div>
@@ -308,12 +310,9 @@
       <!-- TAB 2: PRODUCTOS -->
       <section id="tab-productos" class="tab-panel">
         <div class="panel-toolbar">
-          <div>
-            <h2>Catálogo de Productos</h2>
-            <p class="muted">Haz clic en cualquier producto para editar sus precios o eliminarlo</p>
-          </div>
-          <button type="button" class="btn-primary" id="btnAddProduct">
-            ＋ Agregar producto
+          <h2>Productos</h2>
+          <button type="button" class="btn-primary btn-sm" id="btnAddProduct">
+            ＋ Agregar
           </button>
         </div>
 
@@ -328,45 +327,39 @@
       <!-- TAB 3: INGREDIENTES Y COSTO UNITARIO -->
       <section id="tab-ingredientes" class="tab-panel">
         <div class="panel-toolbar">
-          <div>
-            <h2>Ingredientes y Costo Unitario</h2>
-            <p class="muted">Costo promedio calculado automáticamente desde tus compras registradas</p>
-          </div>
-          <button type="button" class="btn-primary" id="btnAddIngrediente">
-            ＋ Agregar ingrediente
+          <h2>Ingredientes</h2>
+          <button type="button" class="btn-primary btn-sm" id="btnAddIngrediente">
+            ＋ Agregar
           </button>
         </div>
 
         <div class="card">
           <div class="products-toolbar">
-            <input type="search" id="ingredienteSearch" placeholder="Buscar ingrediente o empaque..." />
+            <input type="search" id="ingredienteSearch" placeholder="Buscar ingrediente..." />
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap desktop-only-table">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Ingrediente / Insumo</th>
+                  <th>Ingrediente</th>
                   <th>Categoría</th>
                   <th>Gasto Acum.</th>
                   <th>Cant. Total</th>
                   <th>Unidad</th>
-                  <th>Costo Promedio</th>
-                  <th>Acción</th>
+                  <th>Costo / u</th>
                 </tr>
               </thead>
               <tbody id="ingredientesBody"></tbody>
             </table>
           </div>
+          <div id="ingredientesCards" class="ingredients-cards mobile-only-cards"></div>
         </div>
       </section>
 
       <!-- TAB 4: DASHBOARD -->
       <section id="tab-dashboard" class="tab-panel">
         <div class="panel-toolbar">
-          <div>
-            <h2>Resumen Financiero</h2>
-            <p class="muted">Pérdidas, ganancias y compromisos a meses</p>
-          </div>
+          <h2>Resumen</h2>
           <div class="filter-inline">
             <label for="dashMonthFilter">Periodo:</label>
             <select id="dashMonthFilter"></select>
@@ -481,10 +474,7 @@
       <!-- TAB 6: HISTORIAL -->
       <section id="tab-historial" class="tab-panel">
         <div class="panel-toolbar">
-          <div>
-            <h2>Historial de Movimientos</h2>
-            <p class="muted">Consulta movimientos individuales o el resumen por ticket</p>
-          </div>
+          <h2>Historial</h2>
           <div class="view-switch">
             <button type="button" class="btn-secondary btn-sm active-view" id="btnHistViewMovs">Por movimiento</button>
             <button type="button" class="btn-outline btn-sm" id="btnHistViewTickets">Por ticket</button>
@@ -659,13 +649,13 @@
   <div class="modal-backdrop hidden" id="ingredienteModal" role="dialog" aria-modal="true" aria-labelledby="ingModalTitle">
     <div class="modal-card modal-card-sm">
       <div class="modal-header">
-        <h2 id="ingModalTitle">Agregar ingrediente</h2>
+        <h2 id="ingModalTitle">Ingrediente</h2>
         <button type="button" class="btn-icon" id="btnCloseIngModal" aria-label="Cerrar">✕</button>
       </div>
       <form id="ingredienteForm" novalidate>
         <input type="hidden" id="ingId" />
         <div class="field">
-          <label for="ingNombre">Nombre del ingrediente o empaque</label>
+          <label for="ingNombre">Nombre</label>
           <input type="text" id="ingNombre" placeholder="Ej. Flor de Jamaica" required />
         </div>
         <div class="form-grid">
@@ -680,21 +670,49 @@
           <div class="field">
             <label for="ingUnidad">Unidad base</label>
             <select id="ingUnidad">
-              <option value="g">g (gramos)</option>
-              <option value="ml">ml (mililitros)</option>
-              <option value="pza">pza (piezas)</option>
+              <option value="g">g</option>
+              <option value="ml">ml</option>
+              <option value="pza">pza</option>
             </select>
           </div>
         </div>
+
+        <div class="ing-calc-box">
+          <label class="ing-calc-title">Calculadora rápida de precio</label>
+          <div class="ing-calc-grid">
+            <div class="field">
+              <label for="ingPrecioCompra">Precio ($)</label>
+              <input type="number" id="ingPrecioCompra" step="0.01" min="0" placeholder="0.00" />
+            </div>
+            <div class="field">
+              <label for="ingCantCompra">Por cantidad</label>
+              <input type="number" id="ingCantCompra" step="0.01" min="0" value="1" />
+            </div>
+            <div class="field">
+              <label for="ingUnidadCompra">Peso / Medida</label>
+              <select id="ingUnidadCompra">
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+                <option value="oz">oz</option>
+                <option value="lb">lb</option>
+                <option value="L">L</option>
+                <option value="ml">ml</option>
+                <option value="pza">pza</option>
+              </select>
+            </div>
+          </div>
+          <p class="muted small-note" id="ingCalcPreview">Se convierte automáticamente a costo por unidad base.</p>
+        </div>
+
         <div class="field">
-          <label for="ingCostoManual">Costo unitario manual (opcional, si aún no hay compras)</label>
+          <label for="ingCostoManual">Costo por unidad base (<span id="ingBaseUnitLabel">g</span>)</label>
           <div class="input-currency">
             <span>$</span>
             <input type="number" id="ingCostoManual" step="0.0001" min="0" placeholder="0.0000" />
           </div>
         </div>
         <div class="modal-actions modal-actions-between">
-          <button type="button" class="btn-danger-outline hidden" id="btnDeleteIngrediente">🗑 Eliminar</button>
+          <button type="button" class="btn-danger-outline hidden" id="btnDeleteIngrediente">🗑</button>
           <div class="modal-actions-right">
             <button type="button" class="btn-outline" id="btnCancelIngrediente">Cancelar</button>
             <button type="submit" class="btn-primary">Guardar</button>

@@ -255,7 +255,7 @@ function applyDataValidations(ss) {
       SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('A2:A100'), true).build()
     );
     movSheet.getRange(2, 16, rows, 1).setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInList(['g', 'kg', 'ml', 'L', 'pza'], true).build()
+      SpreadsheetApp.newDataValidation().requireValueInList(['g', 'kg', 'oz', 'lb', 'ml', 'L', 'pza'], true).build()
     );
     movSheet.getRange(2, 6, rows, 1).setNumberFormat('$#,##0.00');
   }
@@ -539,7 +539,7 @@ function buildRegistroRapidoSheet(ss) {
   sheet.getRange('C11').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(catSheet.getRange('C2:C50'), true).build());
   sheet.getRange('C12').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Pagado', 'Por reembolsar', 'Pendiente'], true).build());
   sheet.getRange('C15').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(ingSheet.getRange('A2:A100'), true).build());
-  sheet.getRange('C17').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['g', 'kg', 'ml', 'L', 'pza'], true).build());
+  sheet.getRange('C17').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['g', 'kg', 'oz', 'lb', 'ml', 'L', 'pza'], true).build());
 
   // Botón checkbox para guardar en fila 20
   sheet.getRange('B20').setValue('✅ Guardar Movimiento').setBackground('#266941').setFontColor('#FFFDF9').setFontWeight('bold');
@@ -573,10 +573,16 @@ function submitRegistroRapido(ss, regSheet) {
   }
 
   if (unidad === 'kg') {
-    cantidad = Number((cantidad * 1000).toFixed(2));
+    cantidad = Number((cantidad * 1000).toFixed(4));
+    unidad = 'g';
+  } else if (unidad === 'lb') {
+    cantidad = Number((cantidad * 453.592).toFixed(4));
+    unidad = 'g';
+  } else if (unidad === 'oz') {
+    cantidad = Number((cantidad * 28.3495).toFixed(4));
     unidad = 'g';
   } else if (unidad === 'L') {
-    cantidad = Number((cantidad * 1000).toFixed(2));
+    cantidad = Number((cantidad * 1000).toFixed(4));
     unidad = 'ml';
   }
 
