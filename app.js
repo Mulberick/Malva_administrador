@@ -767,9 +767,9 @@ function populateMonthFilter() {
     .join('');
 
   sel.innerHTML = `
-    <optgroup label="Por mes">${monthOpts}</optgroup>
+    <option value="todos">Todo el historial (Todos los años)</option>
     <optgroup label="Por año">${yearOpts}</optgroup>
-    <option value="todos">Todo el historial</option>
+    <optgroup label="Por mes">${monthOpts}</optgroup>
   `;
 
   const validValues = new Set([
