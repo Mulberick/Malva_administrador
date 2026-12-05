@@ -608,17 +608,16 @@
         </div>
 
         <!-- Charts & Breakdowns -->
-        <div class="dash-grid">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h3>Ventas vs. Gastos</h3>
-                <p class="muted small-note">Arrastra horizontalmente para ver los 12 meses del año</p>
-              </div>
-              <select id="chartYearFilter" class="select-compact" aria-label="Año de la gráfica"></select>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Ventas vs. Gastos</h3>
+              <p class="muted small-note">Arrastra horizontalmente en móvil para ver los 12 meses</p>
             </div>
-            <div id="monthlyChartContainer" class="chart-container"></div>
+            <select id="chartYearFilter" class="select-compact" aria-label="Año de la gráfica"></select>
           </div>
+          <div id="monthlyChartContainer" class="chart-container"></div>
+        </div>
 
         <div class="dash-grid">
           <div class="card">
@@ -635,7 +634,7 @@
               <div id="dashVentasPieLegend" class="pie-legend"></div>
             </div>
             <div class="table-wrap desktop-only-table">
-              <table class="data-table">
+              <table class="data-table dash-compact-table">
                 <thead>
                   <tr>
                     <th>Producto</th>
@@ -649,6 +648,31 @@
             <div id="dashVentasPieCards" class="ingredients-cards mobile-only-cards"></div>
           </div>
 
+          <div class="card">
+            <div class="card-header">
+              <h3>Resumen de Gastos Generales</h3>
+            </div>
+            <div id="dashGastosPieWrap" class="pie-wrap hidden">
+              <div id="dashGastosPie" class="pie-chart" role="img" aria-label="Gráfica de pastel de gastos generales"></div>
+              <div id="dashGastosPieLegend" class="pie-legend"></div>
+            </div>
+            <div class="table-wrap desktop-only-table">
+              <table class="data-table dash-compact-table">
+                <thead>
+                  <tr>
+                    <th>Categoría</th>
+                    <th>Gasto Total</th>
+                    <th>% del Gasto</th>
+                  </tr>
+                </thead>
+                <tbody id="dashGastosGeneralesBody"></tbody>
+              </table>
+            </div>
+            <div id="dashGastosGeneralesCards" class="ingredients-cards mobile-only-cards"></div>
+          </div>
+        </div>
+
+        <div class="dash-grid">
           <div class="card">
             <div class="card-header">
               <h3>Ventas por Canal / Tarifa</h3>
@@ -669,29 +693,6 @@
         </div>
 
         <div class="dash-grid">
-          <div class="card">
-            <div class="card-header">
-              <h3>Resumen de Gastos Generales</h3>
-            </div>
-            <div id="dashGastosPieWrap" class="pie-wrap hidden">
-              <div id="dashGastosPie" class="pie-chart" role="img" aria-label="Gráfica de pastel de gastos generales"></div>
-              <div id="dashGastosPieLegend" class="pie-legend"></div>
-            </div>
-            <div class="table-wrap desktop-only-table">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Categoría</th>
-                    <th>Gasto Total</th>
-                    <th>% del Gasto</th>
-                  </tr>
-                </thead>
-                <tbody id="dashGastosGeneralesBody"></tbody>
-              </table>
-            </div>
-            <div id="dashGastosGeneralesCards" class="ingredients-cards mobile-only-cards"></div>
-          </div>
-
           <div class="card">
             <div class="card-header">
               <h3>Gastos Totales por Ticket</h3>
@@ -719,13 +720,13 @@
               <div id="dashTicketsCards" class="ingredients-cards mobile-only-cards"></div>
             </div>
           </div>
-        </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h3>Resumen por familiar</h3>
+          <div class="card">
+            <div class="card-header">
+              <h3>Resumen por familiar</h3>
+            </div>
+            <div id="familySummary" class="family-grid"></div>
           </div>
-          <div id="familySummary" class="family-grid"></div>
         </div>
       </section>
 

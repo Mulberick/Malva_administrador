@@ -138,40 +138,44 @@ body {
   background: var(--venta);
 }
 
-/* Tabs */
+/* Tabs (Navbar unificada) */
 .tabs {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
-  margin: 16px 0;
+  gap: 6px;
+  margin: 14px 0 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px;
+  box-shadow: var(--shadow);
 }
 
 .tab-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 12px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  gap: 7px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
   color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.18s ease;
 }
 
 .tab-btn:hover {
-  border-color: var(--malva);
+  background: var(--malva-soft);
   color: var(--malva);
 }
 
 .tab-btn.active {
   background: var(--malva);
   color: #FFFDF9;
-  border-color: var(--malva);
-  box-shadow: 0 6px 16px rgba(77, 29, 32, 0.22);
+  box-shadow: 0 4px 12px rgba(77, 29, 32, 0.22);
 }
 
 .tab-panel {
@@ -511,12 +515,34 @@ select:focus {
 
 .dash-grid {
   display: grid;
-  grid-template-columns: 1.3fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .dash-grid > * {
   min-width: 0;
+}
+
+.dash-compact-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.dash-compact-table th,
+.dash-compact-table td {
+  white-space: normal;
+  word-break: break-word;
+  padding: 8px 6px;
+  font-size: 0.84rem;
+}
+
+.dash-compact-table th:nth-child(2),
+.dash-compact-table td:nth-child(2),
+.dash-compact-table th:nth-child(3),
+.dash-compact-table td:nth-child(3) {
+  text-align: right;
+  width: 24%;
 }
 
 /* Chart */
@@ -548,7 +574,7 @@ select:focus {
 .bar-chart {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  width: 200%;
+  width: 100%;
   min-width: 560px;
   gap: 6px;
   align-items: end;
