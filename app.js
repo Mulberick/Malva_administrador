@@ -3397,22 +3397,30 @@ function compressImageToJpeg(file, maxWidth = 1000, quality = 0.75) {
   });
 }
 
-function initGastoPhotosControls() {
-  $('btnPickGastoFotos').addEventListener('click', () => $('inputGastoFotos').click());
-  $('inputGastoFotos').addEventListener('change', async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    for (const f of files) {
-      try {
-        const compressed = await compressImageToJpeg(f);
-        state.gastoPhotos.push(compressed);
-      } catch {
-        showToast(`No se pudo procesar ${f.name}`);
-      }
+async function handleSelectedGastoPhotoFiles(inputEl) {
+  const files = Array.from(inputEl.files || []);
+  if (!files.length) return;
+  for (const f of files) {
+    try {
+      const compressed = await compressImageToJpeg(f);
+      state.gastoPhotos.push(compressed);
+    } catch {
+      showToast(`No se pudo procesar ${f.name}`);
     }
-    e.target.value = '';
-    renderGastoPhotosPreview();
-  });
+  }
+  inputEl.value = '';
+  renderGastoPhotosPreview();
+}
+
+function initGastoPhotosControls() {
+  const camBtn = $('btnCameraGastoFoto');
+  const camInput = $('inputGastoCamara');
+  if (camBtn && camInput) {
+    camBtn.addEventListener('click', () => camInput.click());
+    camInput.addEventListener('change', (e) => handleSelectedGastoPhotoFiles(e.target));
+  }
+  $('btnPickGastoFotos').addEventListener('click', () => $('inputGastoFotos').click());
+  $('inputGastoFotos').addEventListener('change', (e) => handleSelectedGastoPhotoFiles(e.target));
   $('btnScanTicketOcr').addEventListener('click', runTicketOcrOnPhotos);
 }
 
