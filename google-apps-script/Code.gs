@@ -333,7 +333,7 @@ function applyDataValidations(ss) {
 
   if (ingSheet) {
     ingSheet.getRange(2, 3, 100, 1).setDataValidation(
-      SpreadsheetApp.newDataValidation().requireValueInList(['Ingredientes', 'Empaques', 'Insumos'], true).build()
+      SpreadsheetApp.newDataValidation().requireValueInList(['Ingredientes', 'Empaques'], true).build()
     );
     ingSheet.getRange(2, 4, 100, 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(['g', 'ml', 'pza'], true).build()

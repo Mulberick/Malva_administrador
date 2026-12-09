@@ -191,6 +191,15 @@ function generateId(prefix = 'MOV') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function normalizeExactName(str) {
+  return String(str || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
 function nextSequentialId(prefix, list, key = 'id', offset = 0) {
   let max = 0;
   const re = new RegExp(`^${prefix}-(\\d+)$`, 'i');
@@ -3610,6 +3619,15 @@ function initIngredienteModal() {
       return;
     }
 
+    const normNew = normalizeExactName(nombre);
+    const dupIng = state.ingredientes.find(
+      (i) => String(i.id) !== String(id) && normalizeExactName(i.nombre) === normNew
+    );
+    if (dupIng) {
+      showToast(`Ya existe el ingrediente "${dupIng.nombre}".`);
+      return;
+    }
+
     const ingrediente = {
       id: id || nextSequentialId('ING', state.ingredientes, 'id'),
       nombre,
@@ -3974,6 +3992,15 @@ function initProductModal() {
     const nombre = $('prodNombre').value.trim();
     if (!nombre) {
       showToast('Escribe el nombre del producto.');
+      return;
+    }
+
+    const normNew = normalizeExactName(nombre);
+    const dupProd = state.productos.find(
+      (p) => String(p.id) !== String(id) && normalizeExactName(p.nombre) === normNew
+    );
+    if (dupProd) {
+      showToast(`Ya existe el producto "${dupProd.nombre}".`);
       return;
     }
 
