@@ -3328,13 +3328,14 @@ async function submitGastoTicketMulti({ fecha, metodoPago, meses, responsable, e
 function populateMermaProductSelect() {
   const sel = $('inputMermaProducto');
   if (!sel) return;
+  const sellable = state.productos.filter((p) => !isSubrecetaProd(p));
   const prev = sel.value;
   sel.innerHTML =
     `<option value="">— Captura manual —</option>` +
-    state.productos
+    sellable
       .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
       .join('');
-  if (prev && state.productos.some((p) => String(p.id) === String(prev))) {
+  if (prev && sellable.some((p) => String(p.id) === String(prev))) {
     sel.value = prev;
   }
 }
@@ -3377,25 +3378,26 @@ function applyMermaProductAutofill() {
 
 // ---------- Autorrelleno de Venta desde Productos ----------
 function populateVentaProductSelect() {
+  const sellable = state.productos.filter((p) => !isSubrecetaProd(p));
   const sel = $('inputVentaProducto');
   const pedidoSel = $('pedidoProdSelect');
   if (sel) {
     const prev = sel.value;
     sel.innerHTML =
       `<option value="">— Captura manual —</option>` +
-      state.productos
+      sellable
         .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
         .join('');
-    if (prev && state.productos.some((p) => String(p.id) === String(prev))) {
+    if (prev && sellable.some((p) => String(p.id) === String(prev))) {
       sel.value = prev;
     }
   }
   if (pedidoSel) {
     const prevP = pedidoSel.value;
-    pedidoSel.innerHTML = state.productos
+    pedidoSel.innerHTML = sellable
       .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
       .join('');
-    if (prevP && state.productos.some((p) => String(p.id) === String(prevP))) {
+    if (prevP && sellable.some((p) => String(p.id) === String(prevP))) {
       pedidoSel.value = prevP;
     }
   }
@@ -3635,23 +3637,69 @@ function initIngredienteModal() {
 }
 
 // ---------- Productos y Costeo de Receta ----------
-function getProductRecipeCost(prodId) {
+function isSubrecetaProd(p) {
+  return p && (p.es_subreceta === true || p.es_subreceta === 'TRUE' || p.es_subreceta === 'Sí');
+}
+
+function getRecipeComponentStats(compId, visited = new Set()) {
+  const prod = state.productos.find((p) => String(p.id) === String(compId));
+  if (prod) {
+    const batchCost = getProductRecipeCost(prod.id, visited);
+    const yieldQty = Math.max(0.0001, Number(prod.rendimiento_cantidad) || 1);
+    return {
+      nombre: prod.nombre,
+      costoPromedio: batchCost / yieldQty,
+      unidad: prod.rendimiento_unidad || 'pza',
+      esSubreceta: true,
+    };
+  }
+  const ing = state.ingredientes.find((i) => String(i.id) === String(compId));
+  const stats = getIngredientStats(compId);
+  return {
+    nombre: ing?.nombre || 'Ingrediente',
+    costoPromedio: stats.costoPromedio,
+    unidad: stats.unidad,
+    esSubreceta: false,
+  };
+}
+
+function getProductRecipeCost(prodId, visited = new Set()) {
+  const key = String(prodId);
+  if (visited.has(key)) return 0;
+  const nextVisited = new Set(visited);
+  nextVisited.add(key);
+
   return state.recetas
-    .filter((r) => String(r.id_producto) === String(prodId))
+    .filter((r) => String(r.id_producto) === key)
     .reduce((sum, r) => {
-      const stats = getIngredientStats(r.id_ingrediente);
-      return sum + (Number(r.cantidad_receta) || 0) * stats.costoPromedio;
+      const comp = getRecipeComponentStats(r.id_ingrediente, nextVisited);
+      return sum + (Number(r.cantidad_receta) || 0) * comp.costoPromedio;
     }, 0);
 }
 
 function renderRecipeEditor() {
+  const currentProdId = $('prodId').value;
   const ingSel = $('recipeIngSelect');
-  ingSel.innerHTML = state.ingredientes
+  const ingOpts = state.ingredientes
     .map(
       (i) =>
         `<option value="${escapeHtml(i.id)}">${escapeHtml(i.nombre)} (${escapeHtml(i.unidad_base)})</option>`
     )
     .join('');
+
+  const otherProds = state.productos.filter((p) => String(p.id) !== String(currentProdId));
+  const subOpts = otherProds
+    .sort((a, b) => Number(isSubrecetaProd(b)) - Number(isSubrecetaProd(a)))
+    .map(
+      (p) =>
+        `<option value="${escapeHtml(p.id)}">${isSubrecetaProd(p) ? '🧪 ' : ''}${escapeHtml(p.nombre)} (${escapeHtml(p.rendimiento_unidad || 'pza')})</option>`
+    )
+    .join('');
+
+  ingSel.innerHTML = `
+    <optgroup label="Ingredientes">${ingOpts}</optgroup>
+    ${subOpts ? `<optgroup label="Sub-recetas / Productos">${subOpts}</optgroup>` : ''}
+  `;
 
   const listEl = $('recipeItemsList');
   let totalCost = 0;
@@ -3662,13 +3710,15 @@ function renderRecipeEditor() {
     listEl.innerHTML =
       state.draftRecipeItems
         .map((item, idx) => {
-          const ing = state.ingredientes.find((i) => String(i.id) === String(item.id_ingrediente));
-          const stats = getIngredientStats(item.id_ingrediente);
-          const subCost = (Number(item.cantidad_receta) || 0) * stats.costoPromedio;
+          const comp = getRecipeComponentStats(
+            item.id_ingrediente,
+            currentProdId ? new Set([String(currentProdId)]) : new Set()
+          );
+          const subCost = (Number(item.cantidad_receta) || 0) * comp.costoPromedio;
           totalCost += subCost;
           return `
             <div class="recipe-item-row">
-              <span>${escapeHtml(ing?.nombre || 'Ingrediente')} · <strong>${item.cantidad_receta} ${escapeHtml(stats.unidad)}</strong></span>
+              <span>${comp.esSubreceta ? '🧪 ' : ''}${escapeHtml(comp.nombre)} · <strong>${item.cantidad_receta} ${escapeHtml(comp.unidad)}</strong></span>
               <span>
                 <strong>${formatMoney(subCost)}</strong>
                 <button type="button" data-remove-recipe-idx="${idx}" aria-label="Quitar">✕</button>
@@ -3691,6 +3741,12 @@ function renderRecipeEditor() {
   }
 
   $('recipeTotalCostBadge').textContent = `Costo: ${formatMoney(totalCost)}`;
+
+  const isSub = $('prodEsSubreceta').checked;
+  const yieldQty = Math.max(0.0001, parseFloat($('prodRendimientoQty').value) || 1);
+  const yieldUnit = $('prodRendimientoUnit').value || 'g';
+  $('prodSubCostPerUnit').textContent = `Costo por ${yieldUnit}: $${(totalCost / yieldQty).toFixed(4)} (${formatMoney(totalCost)} ÷ ${yieldQty} ${yieldUnit})`;
+  $('recipeMarginsBox').classList.toggle('hidden', isSub);
 
   const prices = [
     { label: 'Cliente Indiv.', val: parseFloat($('prodClienteInd').value) || 0 },
@@ -3734,6 +3790,26 @@ function renderProductos() {
   grid.innerHTML = list
     .map((p) => {
       const cost = getProductRecipeCost(p.id);
+      const isSub = isSubrecetaProd(p);
+      if (isSub) {
+        const yQty = Math.max(0.0001, Number(p.rendimiento_cantidad) || 1);
+        const yUnit = p.rendimiento_unidad || 'g';
+        const perUnit = cost / yQty;
+        return `
+        <button type="button" class="product-card" data-product-id="${escapeHtml(p.id)}">
+          <div class="product-card-header">
+            <h3>${escapeHtml(p.nombre)}</h3>
+            <span class="product-badge-sub">🧪 Sub-receta</span>
+          </div>
+          <div class="product-cost-bar">
+            <span>Lote (${yQty} ${escapeHtml(yUnit)}): ${formatMoney(cost)}</span>
+            <strong>$${perUnit.toFixed(4)} / ${escapeHtml(yUnit)}</strong>
+          </div>
+          ${p.notas ? `<p class="product-notes">${escapeHtml(p.notas)}</p>` : ''}
+        </button>
+      `;
+      }
+
       const refPrice = Number(p.precio_cliente_individual) || 0;
       const marginTxt =
         refPrice > 0 && cost > 0
@@ -3787,6 +3863,13 @@ function openProductModal(productId = null) {
   $('prodEmpresaMay').value = prod && prod.precio_empresa_mayoreo > 0 ? prod.precio_empresa_mayoreo : '';
   $('prodNotas').value = prod ? prod.notas || '' : '';
 
+  const isSub = isSubrecetaProd(prod);
+  $('prodEsSubreceta').checked = isSub;
+  $('prodRendimientoQty').value = prod && Number(prod.rendimiento_cantidad) > 0 ? prod.rendimiento_cantidad : (isSub ? 100 : 1);
+  $('prodRendimientoUnit').value = prod?.rendimiento_unidad || (isSub ? 'g' : 'pza');
+  $('prodSubrecetaBox').classList.toggle('hidden', !isSub);
+  $('prodPricesGrid').classList.toggle('hidden', isSub);
+
   $('btnStartDeleteProduct').classList.toggle('hidden', !isEdit);
   $('deleteConfirmBox').classList.add('hidden');
   state.draftRecipeItems = prod
@@ -3810,6 +3893,21 @@ function initProductModal() {
 
   $('productSearch').addEventListener('input', renderProductos);
   bindEnterToAdd(['recipeIngQty'], 'btnAddRecipeItem');
+
+  $('prodEsSubreceta').addEventListener('change', (e) => {
+    const isSub = e.target.checked;
+    $('prodSubrecetaBox').classList.toggle('hidden', !isSub);
+    $('prodPricesGrid').classList.toggle('hidden', isSub);
+    if (isSub && Number($('prodRendimientoQty').value) <= 1) {
+      $('prodRendimientoUnit').value = 'g';
+    }
+    renderRecipeEditor();
+  });
+
+  ['prodRendimientoQty', 'prodRendimientoUnit'].forEach((id) => {
+    $(id).addEventListener('input', renderRecipeEditor);
+    $(id).addEventListener('change', renderRecipeEditor);
+  });
 
   $('btnAddRecipeItem').addEventListener('click', () => {
     const ingId = $('recipeIngSelect').value;
@@ -3879,14 +3977,18 @@ function initProductModal() {
       return;
     }
 
+    const isSub = $('prodEsSubreceta').checked;
     const producto = {
       id: id || nextSequentialId('PROD', state.productos, 'id'),
       nombre,
-      precio_cliente_individual: parseFloat($('prodClienteInd').value) || 0,
-      precio_cliente_mayoreo: parseFloat($('prodClienteMay').value) || 0,
-      precio_empresa_individual: parseFloat($('prodEmpresaInd').value) || 0,
-      precio_empresa_mayoreo: parseFloat($('prodEmpresaMay').value) || 0,
+      precio_cliente_individual: isSub ? 0 : parseFloat($('prodClienteInd').value) || 0,
+      precio_cliente_mayoreo: isSub ? 0 : parseFloat($('prodClienteMay').value) || 0,
+      precio_empresa_individual: isSub ? 0 : parseFloat($('prodEmpresaInd').value) || 0,
+      precio_empresa_mayoreo: isSub ? 0 : parseFloat($('prodEmpresaMay').value) || 0,
       notas: $('prodNotas').value.trim(),
+      es_subreceta: isSub,
+      rendimiento_cantidad: isSub ? Math.max(0.01, parseFloat($('prodRendimientoQty').value) || 1) : 1,
+      rendimiento_unidad: isSub ? $('prodRendimientoUnit').value || 'g' : 'pza',
     };
 
     const btn = $('btnSaveProduct');

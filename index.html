@@ -1085,10 +1085,35 @@
 
         <div class="field">
           <label for="prodNombre">Nombre del producto</label>
-          <input type="text" id="prodNombre" placeholder="Ej. Pay de jamaica individual" required />
+          <input type="text" id="prodNombre" placeholder="Ej. Pay de jamaica individual / Betún" required />
         </div>
 
-        <div class="price-groups-grid">
+        <div class="subreceta-toggle-row">
+          <label class="switch-label switch-compact">
+            <input type="checkbox" id="prodEsSubreceta" />
+            <span>🧪 Es preparación / sub-receta (ej. betún, mermelada)</span>
+          </label>
+        </div>
+
+        <div class="subreceta-box hidden" id="prodSubrecetaBox">
+          <div class="form-grid">
+            <div class="field">
+              <label for="prodRendimientoQty">Rinde (lote completo)</label>
+              <input type="number" id="prodRendimientoQty" step="0.01" min="0.01" value="1" />
+            </div>
+            <div class="field">
+              <label for="prodRendimientoUnit">Unidad</label>
+              <select id="prodRendimientoUnit">
+                <option value="g">g (gramos)</option>
+                <option value="ml">ml (mililitros)</option>
+                <option value="pza">pza (piezas)</option>
+              </select>
+            </div>
+          </div>
+          <p class="muted small-note" id="prodSubCostPerUnit">Costo por unidad: $0.0000</p>
+        </div>
+
+        <div class="price-groups-grid" id="prodPricesGrid">
           <div class="price-group-box">
             <h4>Precios Clientes</h4>
             <div class="field">

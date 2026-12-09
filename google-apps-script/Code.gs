@@ -793,16 +793,27 @@ function ensureProductosSheet(ss) {
     'precio_empresa_individual',
     'precio_empresa_mayoreo',
     'notas',
+    'es_subreceta',
+    'rendimiento_cantidad',
+    'rendimiento_unidad',
   ]);
+  if (prodSheet.getLastColumn() < 10) {
+    const extra = ['es_subreceta', 'rendimiento_cantidad', 'rendimiento_unidad'];
+    const r = prodSheet.getRange(1, 8, 1, extra.length);
+    r.setValues([extra]);
+    r.setBackground('#4D1D20');
+    r.setFontColor('#FFFDF9');
+    r.setFontWeight('bold');
+  }
 
   if (prodSheet.getLastRow() <= 1) {
     const defaultProds = [
-      ['PROD-1', 'Pay de jamaica individual', 0, 0, 0, 0, ''],
-      ['PROD-2', 'Pay de jamaica grande', 0, 0, 0, 0, ''],
-      ['PROD-3', 'Pastel de zanahoria grande', 0, 0, 0, 0, ''],
-      ['PROD-4', 'Pastel de zanahoria individual', 0, 0, 0, 0, ''],
+      ['PROD-1', 'Pay de jamaica individual', 0, 0, 0, 0, '', false, 1, 'pza'],
+      ['PROD-2', 'Pay de jamaica grande', 0, 0, 0, 0, '', false, 1, 'pza'],
+      ['PROD-3', 'Pastel de zanahoria grande', 0, 0, 0, 0, '', false, 1, 'pza'],
+      ['PROD-4', 'Pastel de zanahoria individual', 0, 0, 0, 0, '', false, 1, 'pza'],
     ];
-    prodSheet.getRange(2, 1, defaultProds.length, 7).setValues(defaultProds);
+    prodSheet.getRange(2, 1, defaultProds.length, 10).setValues(defaultProds);
   }
   return prodSheet;
 }
@@ -1165,6 +1176,9 @@ function doPost(e) {
         p.precio_empresa_individual || 0,
         p.precio_empresa_mayoreo || 0,
         p.notas || '',
+        Boolean(p.es_subreceta),
+        p.rendimiento_cantidad || 1,
+        p.rendimiento_unidad || 'pza',
       ]);
       buildCosteoSheet(ss);
       return jsonResponse({ ok: true });
@@ -1176,7 +1190,7 @@ function doPost(e) {
       const data = prodSheet.getDataRange().getValues();
       for (let i = 1; i < data.length; i++) {
         if (String(data[i][0]) === String(p.id)) {
-          prodSheet.getRange(i + 1, 1, 1, 7).setValues([
+          prodSheet.getRange(i + 1, 1, 1, 10).setValues([
             [
               p.id,
               p.nombre,
@@ -1185,6 +1199,9 @@ function doPost(e) {
               p.precio_empresa_individual || 0,
               p.precio_empresa_mayoreo || 0,
               p.notas || '',
+              Boolean(p.es_subreceta),
+              p.rendimiento_cantidad || 1,
+              p.rendimiento_unidad || 'pza',
             ],
           ]);
           break;
