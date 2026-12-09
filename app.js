@@ -91,8 +91,14 @@ const state = {
   ingredientes: [],
   recetas: [],
   entregas: [],
+  pedidos: [],
+  clientes: [],
   draftRecipeItems: [],
   pedidoItems: [],
+  pedModalItems: [],
+  pedidosFilter: 'Pendiente',
+  clientesFilter: 'todos',
+  lowStockOnly: false,
   gastoTicketItems: [],
   gastoPhotos: [],
   activeTicket: null,
@@ -289,6 +295,8 @@ function saveLocalData() {
       ingredientes: state.ingredientes,
       recetas: state.recetas,
       entregas: state.entregas,
+      pedidos: state.pedidos,
+      clientes: state.clientes,
       catalogos: state.catalogos,
     })
   );
@@ -305,6 +313,8 @@ function loadLocalData() {
       state.ingredientes = parsed.ingredientes || structuredClone(DEFAULT_INGREDIENTES);
       state.recetas = parsed.recetas || [];
       state.entregas = parsed.entregas || [];
+      state.pedidos = parsed.pedidos || [];
+      state.clientes = parsed.clientes || [];
       state.catalogos = parsed.catalogos || structuredClone(DEFAULT_CATALOGOS);
       return;
     } catch {
@@ -316,6 +326,8 @@ function loadLocalData() {
   state.productos = structuredClone(DEFAULT_PRODUCTS);
   state.ingredientes = structuredClone(DEFAULT_INGREDIENTES);
   state.recetas = [];
+  state.pedidos = [];
+  state.clientes = [];
   state.catalogos = structuredClone(DEFAULT_CATALOGOS);
 }
 
@@ -365,6 +377,8 @@ async function fetchFromSheet() {
     state.ingredientes = rawIngs.length ? rawIngs : structuredClone(DEFAULT_INGREDIENTES);
     state.recetas = (data.recetas || []).filter((r) => hasId(r, 'id_receta'));
     state.entregas = (data.entregas || []).filter((r) => hasId(r, 'id_entrega'));
+    state.pedidos = (data.pedidos || []).filter((r) => hasId(r, 'id'));
+    state.clientes = (data.clientes || []).filter((r) => hasId(r, 'id'));
     if (data.catalogos) {
       state.catalogos = {
         categoriasVenta: data.catalogos.categoriasVenta?.length ? data.catalogos.categoriasVenta : DEFAULT_CATALOGOS.categoriasVenta,
@@ -724,6 +738,9 @@ function initForm() {
       state.movimientos.unshift(nuevoMovimiento);
       state.pagosMeses.push(...nuevasCuotas);
       if (tipo === 'Gasto') {
+        if (ingredienteId && normalized.cantidad > 0) {
+          addPurchasedStockLocalAndRemote([{ id: ingredienteId, delta: normalized.cantidad }]);
+        }
         state.gastoPhotos = [];
         renderGastoPhotosPreview();
       }
@@ -1123,6 +1140,9 @@ function initTicketModal() {
   const modal = $('ticketModal');
   $('btnCloseTicketModal').addEventListener('click', () => modal.classList.add('hidden'));
   $('btnDoneTicketModal').addEventListener('click', () => modal.classList.add('hidden'));
+  $('btnShareTicketWa')?.addEventListener('click', () => {
+    if (state.activeTicket) shareTicketOnWhatsApp(state.activeTicket);
+  });
   modal.addEventListener('click', (e) => {
     if (e.target === modal) modal.classList.add('hidden');
   });
@@ -2193,6 +2213,7 @@ function renderTicketsSummary() {
 
 // ---------- Historial ----------
 function renderHistorial() {
+  renderCuentasPendientes();
   renderTicketsSummary();
   const search = $('histSearch').value.trim().toLowerCase();
   const tipo = $('histTipo').value;
@@ -3163,6 +3184,10 @@ async function submitPedidoEntrega({ fecha, metodoPago, meses, responsable, esta
   try {
     await postToSheet({ action: 'addMovimientosBatch', movimientos: movs, cuotas, entrega });
     state.movimientos.unshift(...movs.reverse());
+    const stockAdds = movs
+      .filter((m) => m.ingrediente_id && Number(m.cantidad || 0) > 0)
+      .map((m) => ({ id: m.ingrediente_id, delta: Number(m.cantidad) }));
+    if (stockAdds.length) addPurchasedStockLocalAndRemote(stockAdds);
     state.pagosMeses.push(...cuotas);
     if (entrega) state.entregas.push(entrega);
     if (!state.scriptUrl) saveLocalData();
@@ -3345,6 +3370,10 @@ async function submitGastoTicketMulti({ fecha, metodoPago, meses, responsable, e
 
     await postToSheet({ action: 'addMovimientosBatch', movimientos: movs, cuotas });
     state.movimientos.unshift(...movs.reverse());
+    const stockAdds = movs
+      .filter((m) => m.ingrediente_id && Number(m.cantidad || 0) > 0)
+      .map((m) => ({ id: m.ingrediente_id, delta: Number(m.cantidad) }));
+    if (stockAdds.length) addPurchasedStockLocalAndRemote(stockAdds);
     state.pagosMeses.push(...cuotas);
     state.gastoPhotos = [];
     renderGastoPhotosPreview();
@@ -3708,34 +3737,114 @@ function getIngredientStats(ingId) {
   };
 }
 
+function getStockStep(unidad) {
+  if (unidad === 'pza') return 1;
+  if (unidad === 'kg' || unidad === 'L') return 0.5;
+  return 100;
+}
+
+function getStockStatus(ing) {
+  const stock = Number(ing.stock_actual || 0);
+  const min = Number(ing.stock_minimo || 0);
+  if (stock <= 0 && min > 0) return { cls: 'out', label: '🔴 Agotado' };
+  if (min > 0 && stock <= min) return { cls: 'low', label: '⚠️ Poco' };
+  if (stock > 0) return { cls: 'ok', label: '✅ Bien' };
+  return { cls: 'ok', label: `${stock} ${ing.unidad_base || 'g'}` };
+}
+
+async function adjustIngredienteStock(ingId, nextValOrDelta, isDelta = false) {
+  const ing = state.ingredientes.find((i) => String(i.id) === String(ingId));
+  if (!ing) return;
+  const cur = Number(ing.stock_actual || 0);
+  const next = isDelta
+    ? Math.max(0, Number((cur + nextValOrDelta).toFixed(2)))
+    : Math.max(0, Number((Number(nextValOrDelta) || 0).toFixed(2)));
+  ing.stock_actual = next;
+  if (!state.scriptUrl) saveLocalData();
+  renderIngredientes();
+  updateTabBadges();
+  try {
+    await postToSheet({
+      action: 'updateIngredienteStock',
+      updates: [{ id: ing.id, stock_actual: next }],
+    });
+  } catch (err) {
+    showToast(err.message || 'No se pudo guardar el inventario.');
+  }
+}
+
+function addPurchasedStockLocalAndRemote(updates) {
+  if (!updates || !updates.length) return;
+  updates.forEach((u) => {
+    const ing = state.ingredientes.find((i) => String(i.id) === String(u.id));
+    if (ing) {
+      ing.stock_actual = Number((Math.max(0, Number(ing.stock_actual || 0) + u.delta)).toFixed(2));
+    }
+  });
+  if (!state.scriptUrl) saveLocalData();
+  postToSheet({ action: 'updateIngredienteStock', updates }).catch(() => {});
+}
+
 function renderIngredientes() {
   const tbody = $('ingredientesBody');
   const cardsEl = $('ingredientesCards');
   if (!tbody || !cardsEl) return;
 
+  const lowList = state.ingredientes.filter(
+    (i) => Number(i.stock_minimo || 0) > 0 && Number(i.stock_actual || 0) <= Number(i.stock_minimo || 0)
+  );
+  const banner = $('stockAlertBanner');
+  if (banner) {
+    banner.classList.toggle('hidden', lowList.length === 0);
+    if ($('stockAlertText')) {
+      $('stockAlertText').textContent = `${lowList.length} ingrediente(s): ${lowList
+        .slice(0, 3)
+        .map((i) => i.nombre)
+        .join(', ')}${lowList.length > 3 ? '...' : ''}`;
+    }
+  }
+  const lowBtn = $('btnToggleLowStockOnly');
+  if (lowBtn) lowBtn.classList.toggle('active-view', state.lowStockOnly);
+
   const q = ($('ingredienteSearch')?.value || '').trim().toLowerCase();
   const list = state.ingredientes.filter((i) => {
+    if (state.lowStockOnly) {
+      const min = Number(i.stock_minimo || 0);
+      if (!(min > 0 && Number(i.stock_actual || 0) <= min)) return false;
+    }
     if (!q) return true;
     return `${i.nombre} ${i.categoria}`.toLowerCase().includes(q);
   });
 
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="muted">No hay ingredientes registrados.</td></tr>`;
-    cardsEl.innerHTML = `<p class="muted">No hay ingredientes registrados.</p>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">No hay ingredientes que coincidan.</td></tr>`;
+    cardsEl.innerHTML = `<p class="muted">No hay ingredientes que coincidan.</p>`;
     return;
   }
 
   tbody.innerHTML = list
     .map((ing) => {
       const s = getIngredientStats(ing.id);
+      const stock = Number(ing.stock_actual || 0);
+      const step = getStockStep(s.unidad);
+      const st = getStockStatus(ing);
       return `
-        <tr class="clickable-row" data-edit-ing="${escapeHtml(ing.id)}" title="Clic para editar">
+        <tr>
           <td><strong>${escapeHtml(ing.nombre)}</strong></td>
           <td>${escapeHtml(ing.categoria)}</td>
-          <td>${formatMoney(s.gastoAcumulado)}</td>
-          <td>${s.cantidadTotal.toFixed(2)}</td>
-          <td>${escapeHtml(s.unidad)}</td>
+          <td>
+            <div class="stock-stepper">
+              <button type="button" class="stock-step-btn" data-stock-dec="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Restar">－</button>
+              <input type="number" class="stock-inline-input" data-stock-input="${escapeHtml(ing.id)}" value="${stock}" step="any" min="0" aria-label="Existencia ${escapeHtml(ing.nombre)}" />
+              <span class="muted">${escapeHtml(s.unidad)}</span>
+              <button type="button" class="stock-step-btn" data-stock-inc="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Sumar">＋</button>
+            </div>
+          </td>
+          <td><span class="stock-pill ${st.cls}">${st.label}</span></td>
           <td><strong>$${s.costoPromedio.toFixed(4)}</strong></td>
+          <td>
+            <button type="button" class="btn-outline btn-sm" data-edit-ing="${escapeHtml(ing.id)}">✎ Editar</button>
+          </td>
         </tr>
       `;
     })
@@ -3744,17 +3853,28 @@ function renderIngredientes() {
   cardsEl.innerHTML = list
     .map((ing) => {
       const s = getIngredientStats(ing.id);
+      const stock = Number(ing.stock_actual || 0);
+      const step = getStockStep(s.unidad);
+      const st = getStockStatus(ing);
       return `
-        <button type="button" class="ing-card" data-edit-ing="${escapeHtml(ing.id)}">
+        <div class="ing-card">
           <div class="ing-card-top">
             <strong>${escapeHtml(ing.nombre)}</strong>
-            <span>$${s.costoPromedio.toFixed(4)} / ${escapeHtml(s.unidad)}</span>
+            <span class="stock-pill ${st.cls}">${st.label}</span>
           </div>
           <div class="ing-card-meta">
-            <span>${escapeHtml(ing.categoria)}</span>
-            <span>Acum: ${formatMoney(s.gastoAcumulado)} (${s.cantidadTotal.toFixed(1)} ${escapeHtml(s.unidad)})</span>
+            <span>${escapeHtml(ing.categoria)} · $${s.costoPromedio.toFixed(4)} / ${escapeHtml(s.unidad)}</span>
+            <button type="button" class="btn-outline btn-sm" data-edit-ing="${escapeHtml(ing.id)}">✎ Editar</button>
           </div>
-        </button>
+          <div class="stock-stepper" style="margin-top: 8px; justify-content: space-between; width: 100%;">
+            <button type="button" class="stock-step-btn" data-stock-dec="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Restar">－</button>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <input type="number" class="stock-inline-input" data-stock-input="${escapeHtml(ing.id)}" value="${stock}" step="any" min="0" aria-label="Existencia ${escapeHtml(ing.nombre)}" />
+              <strong>${escapeHtml(s.unidad)}</strong>
+            </div>
+            <button type="button" class="stock-step-btn" data-stock-inc="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Sumar">＋</button>
+          </div>
+        </div>
       `;
     })
     .join('');
@@ -3762,6 +3882,21 @@ function renderIngredientes() {
   [tbody, cardsEl].forEach((container) => {
     container.querySelectorAll('[data-edit-ing]').forEach((el) => {
       el.addEventListener('click', () => openIngredienteModal(el.dataset.editIng));
+    });
+    container.querySelectorAll('[data-stock-dec]').forEach((el) => {
+      el.addEventListener('click', () =>
+        adjustIngredienteStock(el.dataset.stockDec, -Number(el.dataset.step), true)
+      );
+    });
+    container.querySelectorAll('[data-stock-inc]').forEach((el) => {
+      el.addEventListener('click', () =>
+        adjustIngredienteStock(el.dataset.stockInc, Number(el.dataset.step), true)
+      );
+    });
+    container.querySelectorAll('[data-stock-input]').forEach((el) => {
+      el.addEventListener('change', () =>
+        adjustIngredienteStock(el.dataset.stockInput, el.value, false)
+      );
     });
   });
 }
@@ -3798,7 +3933,10 @@ function openIngredienteModal(ingId = null) {
   const baseUnit = ing ? ing.unidad_base || 'g' : 'g';
   $('ingUnidad').value = baseUnit;
   $('ingBaseUnitLabel').textContent = baseUnit;
+  if ($('ingStockUnitLabel1')) $('ingStockUnitLabel1').textContent = baseUnit;
   $('ingCostoManual').value = ing && ing.costo_unitario_manual > 0 ? ing.costo_unitario_manual : '';
+  if ($('ingStockActual')) $('ingStockActual').value = ing ? Number(ing.stock_actual || 0) : '';
+  if ($('ingStockMinimo')) $('ingStockMinimo').value = ing ? Number(ing.stock_minimo || 0) : '';
 
   $('ingPrecioCompra').value = '';
   $('ingCantCompra').value = '1';
@@ -3864,10 +4002,22 @@ function initIngredienteModal() {
       categoria: $('ingCategoria').value,
       unidad_base: $('ingUnidad').value,
       costo_unitario_manual: parseFloat($('ingCostoManual').value) || 0,
+      stock_actual: parseFloat($('ingStockActual')?.value) || 0,
+      stock_minimo: parseFloat($('ingStockMinimo')?.value) || 0,
     };
 
     try {
       await postToSheet({ action: id ? 'updateIngrediente' : 'addIngrediente', ingrediente });
+      await postToSheet({
+        action: 'updateIngredienteStock',
+        updates: [
+          {
+            id: ingrediente.id,
+            stock_actual: ingrediente.stock_actual,
+            stock_minimo: ingrediente.stock_minimo,
+          },
+        ],
+      }).catch(() => {});
       if (id) {
         const idx = state.ingredientes.findIndex((i) => String(i.id) === String(id));
         if (idx >= 0) state.ingredientes[idx] = ingrediente;
@@ -4293,20 +4443,659 @@ function initProductModal() {
 }
 
 // ---------- Render All & Init ----------
+function updateTabBadges() {
+  const pendPed = state.pedidos.filter((p) => p.estado !== 'Entregado').length;
+  const pedBadge = $('pedidosBadge');
+  if (pedBadge) {
+    pedBadge.textContent = pendPed;
+    pedBadge.classList.toggle('hidden', pendPed === 0);
+  }
+
+  const lowStock = state.ingredientes.filter(
+    (i) => Number(i.stock_minimo || 0) > 0 && Number(i.stock_actual || 0) <= Number(i.stock_minimo || 0)
+  ).length;
+  const stockBadge = $('stockLowBadge');
+  if (stockBadge) {
+    stockBadge.textContent = lowStock;
+    stockBadge.classList.toggle('hidden', lowStock === 0);
+  }
+
+  const pendMovs = state.movimientos.filter((m) => m.estado && m.estado !== 'Pagado').length;
+  const movBadge = $('pendientesBadge');
+  if (movBadge) {
+    movBadge.textContent = pendMovs;
+    movBadge.classList.toggle('hidden', pendMovs === 0);
+  }
+}
+
+// ---------- WhatsApp Comprobante ----------
+function shareTicketOnWhatsApp(t) {
+  const lines = [
+    `*MALVA · Comprobante*`,
+    `Ticket: #${t.ticket}`,
+    `Fecha: ${t.fecha}`,
+    t.tienda ? `Lugar / Cliente: ${t.tienda}` : '',
+    '',
+    ...t.items.map((it) => `• ${it.concepto}: ${formatMoney(it.monto_total)}`),
+    '',
+    `*Total: ${formatMoney(t.total)}*`,
+  ].filter((l) => l !== null && l !== undefined);
+  const text = lines.join('\n');
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+  }
+  showToast('Resumen copiado. Abriendo WhatsApp...');
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+}
+
+// ---------- Cuentas por Cobrar y Reembolsos ----------
+function renderCuentasPendientes() {
+  const card = $('cuentasPendientesCard');
+  const body = $('cuentasPendientesBody');
+  if (!card || !body) return;
+
+  const porCobrar = state.movimientos.filter(
+    (m) => m.tipo === 'Venta' && m.estado === 'Pendiente'
+  );
+  const porReembolsar = state.movimientos.filter((m) => m.estado === 'Por reembolsar');
+
+  if (!porCobrar.length && !porReembolsar.length) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  card.classList.remove('hidden');
+  const totalCobrar = porCobrar.reduce((s, m) => s + Number(m.monto_total || 0), 0);
+  const totalReemb = porReembolsar.reduce((s, m) => s + Number(m.monto_total || 0), 0);
+
+  const byPerson = {};
+  porReembolsar.forEach((m) => {
+    const who = m.responsable || 'Sin asignar';
+    byPerson[who] = (byPerson[who] || 0) + Number(m.monto_total || 0);
+  });
+
+  body.innerHTML = `
+    <div class="pendiente-col">
+      <h4>💵 Por cobrar (${formatMoney(totalCobrar)})</h4>
+      ${
+        porCobrar.length
+          ? porCobrar
+              .map(
+                (m) => `
+          <div class="pendiente-item">
+            <div>
+              <strong>${escapeHtml(m.concepto)}</strong>
+              <div class="muted small-note">${escapeHtml(m.fecha)} · ${formatMoney(m.monto_total)}</div>
+            </div>
+            <button type="button" class="btn-outline btn-sm" data-quick-paid="${escapeHtml(m.id)}">✅ Cobrado</button>
+          </div>
+        `
+              )
+              .join('')
+          : '<p class="muted small-note">Sin ventas pendientes de cobro.</p>'
+      }
+    </div>
+    <div class="pendiente-col">
+      <h4>💸 Por reembolsar (${formatMoney(totalReemb)})</h4>
+      ${
+        Object.keys(byPerson).length
+          ? `<p class="small-note" style="margin-bottom:8px;">${Object.entries(byPerson)
+              .map(([k, v]) => `<strong>${escapeHtml(k)}:</strong> ${formatMoney(v)}`)
+              .join(' · ')}</p>`
+          : ''
+      }
+      ${
+        porReembolsar.length
+          ? porReembolsar
+              .map(
+                (m) => `
+          <div class="pendiente-item">
+            <div>
+              <strong>${escapeHtml(m.concepto)}</strong>
+              <div class="muted small-note">${escapeHtml(m.responsable)} · ${escapeHtml(m.fecha)} · ${formatMoney(m.monto_total)}</div>
+            </div>
+            <button type="button" class="btn-outline btn-sm" data-quick-paid="${escapeHtml(m.id)}">💸 Reembolsado</button>
+          </div>
+        `
+              )
+              .join('')
+          : '<p class="muted small-note">Sin reembolsos pendientes.</p>'
+      }
+    </div>
+  `;
+
+  body.querySelectorAll('[data-quick-paid]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.quickPaid;
+      btn.disabled = true;
+      try {
+        await postToSheet({ action: 'updateEstadoMovimiento', id, estado: 'Pagado' });
+        const mov = state.movimientos.find((m) => String(m.id) === String(id));
+        if (mov) mov.estado = 'Pagado';
+        if (!state.scriptUrl) saveLocalData();
+        renderAll();
+        showToast('Marcado como pagado.');
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || 'No se pudo actualizar.');
+      }
+    });
+  });
+}
+
+// ---------- Pedidos Pendientes / Agenda de Entregas ----------
+function getPedidoDueBadge(ped) {
+  if (ped.estado === 'Entregado') return { cls: 'done', label: '✅ Entregado' };
+  const today = todayISO();
+  if (ped.fecha_entrega === today) return { cls: 'today', label: `🔴 HOY ${ped.hora_entrega || ''}` };
+  if (ped.fecha_entrega && ped.fecha_entrega < today) return { cls: 'today', label: `⚠️ Atrasado (${ped.fecha_entrega})` };
+  return { cls: 'soon', label: `📅 ${ped.fecha_entrega || 'Sin fecha'} ${ped.hora_entrega || ''}` };
+}
+
+function renderPedidos() {
+  const container = $('pedidosList');
+  if (!container) return;
+
+  const list = state.pedidos
+    .filter((p) => (state.pedidosFilter === 'todos' ? true : p.estado === state.pedidosFilter))
+    .slice()
+    .sort((a, b) => String(a.fecha_entrega || '').localeCompare(String(b.fecha_entrega || '')));
+
+  if (!list.length) {
+    container.innerHTML = `<p class="muted">No hay pedidos en esta vista.</p>`;
+    return;
+  }
+
+  container.innerHTML = list
+    .map((p) => {
+      const badge = getPedidoDueBadge(p);
+      let items = [];
+      try {
+        items = JSON.parse(p.items_json || '[]');
+      } catch {
+        items = [];
+      }
+      const total = Number(p.total || 0);
+      const anticipo = Number(p.anticipo || 0);
+      const falta = Math.max(0, total - anticipo);
+      const itemsHtml = items.length
+        ? items.map((it) => `${it.cantidad}× ${escapeHtml(it.nombre)}`).join(', ')
+        : escapeHtml(p.notas || 'Pedido personalizado');
+
+      return `
+        <div class="pedido-card">
+          <div class="pedido-card-top">
+            <div>
+              <div class="pedido-card-client">${escapeHtml(p.cliente)}</div>
+              ${p.telefono ? `<div class="muted small-note">📞 <a href="tel:${escapeHtml(p.telefono)}">${escapeHtml(p.telefono)}</a></div>` : ''}
+            </div>
+            <span class="pedido-due-badge ${badge.cls}">${escapeHtml(badge.label)}</span>
+          </div>
+          <div class="small-note"><strong>Productos:</strong> ${itemsHtml}</div>
+          ${p.direccion ? `<div class="small-note">📍 ${escapeHtml(p.direccion)}</div>` : ''}
+          ${p.notas ? `<div class="muted small-note">📝 ${escapeHtml(p.notas)}</div>` : ''}
+          <div class="pedido-money-grid">
+            <div><span>Total</span><strong>${formatMoney(total)}</strong></div>
+            <div><span>Anticipo</span><strong>${formatMoney(anticipo)}</strong></div>
+            <div><span>Falta cobrar</span><strong style="color:${falta > 0 ? 'var(--gasto)' : 'var(--venta)'};">${formatMoney(falta)}</strong></div>
+          </div>
+          <div class="pedido-card-actions">
+            ${
+              p.estado !== 'Entregado'
+                ? `<button type="button" class="btn-primary btn-sm" data-deliver-ped="${escapeHtml(p.id)}">✅ Entregado y cobrado</button>`
+                : ''
+            }
+            <button type="button" class="btn-secondary btn-sm" data-wa-ped="${escapeHtml(p.id)}">💬 WhatsApp</button>
+            <button type="button" class="btn-outline btn-sm" data-edit-ped="${escapeHtml(p.id)}">✎ Editar</button>
+            <button type="button" class="btn-outline btn-sm" data-del-ped="${escapeHtml(p.id)}">🗑</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.querySelectorAll('[data-deliver-ped]').forEach((btn) => {
+    btn.addEventListener('click', () => markPedidoDelivered(btn.dataset.deliverPed));
+  });
+  container.querySelectorAll('[data-wa-ped]').forEach((btn) => {
+    btn.addEventListener('click', () => sharePedidoWhatsApp(btn.dataset.waPed));
+  });
+  container.querySelectorAll('[data-edit-ped]').forEach((btn) => {
+    btn.addEventListener('click', () => openPedidoModal(btn.dataset.editPed));
+  });
+  container.querySelectorAll('[data-del-ped]').forEach((btn) => {
+    btn.addEventListener('click', () => deletePedidoById(btn.dataset.delPed));
+  });
+}
+
+async function markPedidoDelivered(pedId) {
+  const ped = state.pedidos.find((p) => String(p.id) === String(pedId));
+  if (!ped) return;
+  if (!confirm(`¿Marcar el pedido de ${ped.cliente} como entregado y registrar la venta de ${formatMoney(ped.total)}?`)) return;
+
+  const movId = nextSequentialId('MOV', state.movimientos, 'id');
+  const nuevoMov = {
+    id: movId,
+    fecha: todayISO(),
+    tipo: 'Venta',
+    concepto: `Pedido: ${ped.cliente}`,
+    categoria: state.catalogos.categoriasVenta[0] || 'Venta de Producto',
+    responsable: state.responsable || state.catalogos.familiares[0] || 'Erick',
+    metodo_pago: state.catalogos.metodosPago[0] || 'Efectivo',
+    meses: 1,
+    monto_total: Number(ped.total || 0),
+    estado: 'Pagado',
+    notas: `${ped.direccion || ''} ${ped.notas || ''}`.trim(),
+    no_ticket: ped.no_ticket || '',
+    tienda: ped.cliente || '',
+  };
+
+  try {
+    await postToSheet({ action: 'addMovimiento', movimiento: nuevoMov, cuotas: [] });
+    await postToSheet({ action: 'updatePedido', pedido: { id: ped.id, estado: 'Entregado' } });
+    state.movimientos.unshift(nuevoMov);
+    ped.estado = 'Entregado';
+    if (!state.scriptUrl) saveLocalData();
+    renderAll();
+    showToast('Pedido entregado y venta registrada.');
+  } catch (err) {
+    showToast(err.message || 'Error al registrar entrega.');
+  }
+}
+
+function sharePedidoWhatsApp(pedId) {
+  const ped = state.pedidos.find((p) => String(p.id) === String(pedId));
+  if (!ped) return;
+  let items = [];
+  try {
+    items = JSON.parse(ped.items_json || '[]');
+  } catch {
+    items = [];
+  }
+  const total = Number(ped.total || 0);
+  const anticipo = Number(ped.anticipo || 0);
+  const falta = Math.max(0, total - anticipo);
+  const lines = [
+    `*MALVA · Confirmación de Pedido*`,
+    `Cliente: ${ped.cliente}`,
+    `Entrega: ${ped.fecha_entrega} ${ped.hora_entrega || ''}`,
+    ped.direccion ? `Dirección: ${ped.direccion}` : '',
+    '',
+    ...items.map((it) => `• ${it.cantidad}× ${it.nombre}: ${formatMoney(it.subtotal)}`),
+    Number(ped.envio_monto || 0) > 0 ? `• Envío: ${formatMoney(ped.envio_monto)}` : '',
+    '',
+    `*Total: ${formatMoney(total)}*`,
+    anticipo > 0 ? `Anticipo: ${formatMoney(anticipo)}` : '',
+    `*Por pagar al entregar: ${formatMoney(falta)}*`,
+  ].filter(Boolean);
+  const text = lines.join('\n');
+  const phone = String(ped.telefono || '').replace(/\D/g, '');
+  const url = phone.length >= 10
+    ? `https://wa.me/52${phone.slice(-10)}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(url, '_blank', 'noopener');
+}
+
+async function deletePedidoById(pedId) {
+  if (!confirm('¿Eliminar este pedido?')) return;
+  try {
+    await postToSheet({ action: 'deletePedido', id: pedId });
+    state.pedidos = state.pedidos.filter((p) => String(p.id) !== String(pedId));
+    if (!state.scriptUrl) saveLocalData();
+    renderAll();
+    showToast('Pedido eliminado.');
+  } catch (err) {
+    showToast(err.message || 'No se pudo eliminar.');
+  }
+}
+
+function updatePedModalTotals() {
+  const itemsSum = state.pedModalItems.reduce((s, it) => s + Number(it.subtotal || 0), 0);
+  const envio = parseFloat($('pedEnvio').value) || 0;
+  if (state.pedModalItems.length > 0) {
+    $('pedTotal').value = (itemsSum + envio).toFixed(2);
+  }
+  const total = parseFloat($('pedTotal').value) || 0;
+  const anticipo = parseFloat($('pedAnticipo').value) || 0;
+  $('pedSaldoPreview').textContent = formatMoney(Math.max(0, total - anticipo));
+}
+
+function renderPedModalItems() {
+  const list = $('pedModalItemsList');
+  if (!list) return;
+  list.innerHTML = state.pedModalItems
+    .map(
+      (it, idx) => `
+      <div class="recipe-item-row">
+        <span><strong>${it.cantidad}×</strong> ${escapeHtml(it.nombre)} (${formatMoney(it.subtotal)})</span>
+        <button type="button" class="btn-outline btn-sm" data-rm-ped-item="${idx}">✕</button>
+      </div>
+    `
+    )
+    .join('');
+  list.querySelectorAll('[data-rm-ped-item]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.pedModalItems.splice(Number(b.dataset.rmPedItem), 1);
+      renderPedModalItems();
+      updatePedModalTotals();
+    });
+  });
+}
+
+function openPedidoModal(pedId = null) {
+  const modal = $('pedidoModal');
+  const ped = pedId ? state.pedidos.find((p) => String(p.id) === String(pedId)) : null;
+  $('pedidoModalTitle').textContent = ped ? 'Editar Pedido' : 'Nuevo Pedido';
+  $('pedId').value = ped ? ped.id : '';
+  $('pedFechaEntrega').value = ped ? ped.fecha_entrega : todayISO();
+  $('pedHoraEntrega').value = ped ? ped.hora_entrega || '15:00' : '15:00';
+  $('pedClienteSelect').value = '';
+  $('pedCliente').value = ped ? ped.cliente : '';
+  $('pedTelefono').value = ped ? ped.telefono || '' : '';
+  $('pedDireccion').value = ped ? ped.direccion || '' : '';
+  $('pedEnvio').value = ped ? Number(ped.envio_monto || 0) : 0;
+  $('pedTotal').value = ped ? Number(ped.total || 0) : 0;
+  $('pedAnticipo').value = ped ? Number(ped.anticipo || 0) : 0;
+  $('pedNotas').value = ped ? ped.notas || '' : '';
+  try {
+    state.pedModalItems = ped ? JSON.parse(ped.items_json || '[]') : [];
+  } catch {
+    state.pedModalItems = [];
+  }
+
+  const sellable = state.productos.filter((p) => !isSubrecetaProd(p));
+  $('pedProdSelect').innerHTML = sellable
+    .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`)
+    .join('');
+
+  renderPedModalItems();
+  updatePedModalTotals();
+  modal.classList.remove('hidden');
+}
+
+function initPedidosFeature() {
+  document.querySelectorAll('[data-ped-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-ped-filter]').forEach((b) => b.classList.remove('active-view'));
+      btn.classList.add('active-view');
+      state.pedidosFilter = btn.dataset.pedFilter;
+      renderPedidos();
+    });
+  });
+
+  $('btnAddPedido')?.addEventListener('click', () => openPedidoModal(null));
+  $('btnClosePedidoModal')?.addEventListener('click', () => $('pedidoModal').classList.add('hidden'));
+  $('btnCancelPedidoModal')?.addEventListener('click', () => $('pedidoModal').classList.add('hidden'));
+
+  $('pedClienteSelect')?.addEventListener('change', (e) => {
+    const cli = state.clientes.find((c) => String(c.id) === String(e.target.value));
+    if (!cli) return;
+    $('pedCliente').value = cli.nombre;
+    $('pedTelefono').value = cli.telefono || '';
+    $('pedDireccion').value = cli.direccion || '';
+  });
+
+  $('btnAddPedModalItem')?.addEventListener('click', () => {
+    const prod = state.productos.find((p) => String(p.id) === String($('pedProdSelect').value));
+    if (!prod) return;
+    const tarifa = $('pedTarifaSelect').value;
+    const qty = Math.max(1, parseInt($('pedProdQty').value, 10) || 1);
+    const unit = Number(prod[tarifa] || 0);
+    state.pedModalItems.push({
+      id: prod.id,
+      nombre: prod.nombre,
+      cantidad: qty,
+      precio_unit: unit,
+      subtotal: Number((unit * qty).toFixed(2)),
+    });
+    renderPedModalItems();
+    updatePedModalTotals();
+  });
+
+  ['pedEnvio', 'pedTotal', 'pedAnticipo'].forEach((id) => {
+    $(id)?.addEventListener('input', updatePedModalTotals);
+  });
+
+  $('pedidoModalForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('pedId').value;
+    const cliente = $('pedCliente').value.trim();
+    if (!cliente) {
+      showToast('Escribe el nombre del cliente.');
+      return;
+    }
+    const pedido = {
+      id: id || nextSequentialId('PED', state.pedidos, 'id'),
+      fecha_pedido: todayISO(),
+      fecha_entrega: $('pedFechaEntrega').value || todayISO(),
+      hora_entrega: $('pedHoraEntrega').value || '',
+      cliente,
+      telefono: $('pedTelefono').value.trim(),
+      direccion: $('pedDireccion').value.trim(),
+      lat: '',
+      lng: '',
+      items_json: JSON.stringify(state.pedModalItems),
+      envio_monto: parseFloat($('pedEnvio').value) || 0,
+      total: parseFloat($('pedTotal').value) || 0,
+      anticipo: parseFloat($('pedAnticipo').value) || 0,
+      estado: 'Pendiente',
+      notas: $('pedNotas').value.trim(),
+      responsable: state.responsable || state.catalogos.familiares[0] || 'Erick',
+      no_ticket: '',
+    };
+
+    try {
+      await postToSheet({ action: id ? 'updatePedido' : 'addPedido', pedido });
+      if (id) {
+        const idx = state.pedidos.findIndex((p) => String(p.id) === String(id));
+        if (idx >= 0) state.pedidos[idx] = { ...state.pedidos[idx], ...pedido };
+      } else {
+        state.pedidos.push(pedido);
+      }
+      if (!state.scriptUrl) saveLocalData();
+      $('pedidoModal').classList.add('hidden');
+      renderAll();
+      showToast(id ? 'Pedido actualizado.' : 'Pedido guardado en la agenda.');
+    } catch (err) {
+      showToast(err.message || 'No se pudo guardar el pedido.');
+    }
+  });
+}
+
+// ---------- Directorio de Clientes y Puntos de Muestra ----------
+function populateClienteSelects() {
+  const opts = state.clientes
+    .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nombre)} (${escapeHtml(c.tipo)})</option>`)
+    .join('');
+  if ($('pedidoClienteSelect')) {
+    $('pedidoClienteSelect').innerHTML = `<option value="">— Elegir cliente o usar mapa —</option>${opts}`;
+  }
+  if ($('pedClienteSelect')) {
+    $('pedClienteSelect').innerHTML = `<option value="">— Escribir cliente nuevo —</option>${opts}`;
+  }
+  const muestraSpots = state.clientes.filter((c) => c.tipo === 'Tienda / Muestra' || c.tipo === 'Ambos');
+  if ($('clientesMuestraOptions')) {
+    const names = Array.from(new Set([...muestraSpots.map((c) => c.nombre)]));
+    $('clientesMuestraOptions').innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join('');
+  }
+}
+
+function renderClientes() {
+  const grid = $('clientesGrid');
+  if (!grid) return;
+  const q = ($('clienteSearch')?.value || '').trim().toLowerCase();
+  const list = state.clientes.filter((c) => {
+    if (state.clientesFilter !== 'todos' && c.tipo !== state.clientesFilter && c.tipo !== 'Ambos') return false;
+    if (!q) return true;
+    return `${c.nombre} ${c.telefono} ${c.direccion} ${c.notas}`.toLowerCase().includes(q);
+  });
+
+  if (!list.length) {
+    grid.innerHTML = `<p class="muted">Aún no hay contactos guardados. Toca "＋ Agregar contacto".</p>`;
+    return;
+  }
+
+  grid.innerHTML = list
+    .map(
+      (c) => `
+      <div class="pedido-card">
+        <div class="pedido-card-top">
+          <div>
+            <div class="pedido-card-client">${escapeHtml(c.nombre)}</div>
+            ${c.telefono ? `<div class="muted small-note">📞 <a href="tel:${escapeHtml(c.telefono)}">${escapeHtml(c.telefono)}</a></div>` : ''}
+          </div>
+          <span class="badge badge-neutral">${escapeHtml(c.tipo)}</span>
+        </div>
+        ${c.direccion ? `<div class="small-note">📍 ${escapeHtml(c.direccion)}</div>` : ''}
+        ${c.notas ? `<div class="muted small-note">📝 ${escapeHtml(c.notas)}</div>` : ''}
+        <div class="pedido-card-actions">
+          ${c.direccion ? `<button type="button" class="btn-secondary btn-sm" data-use-cli-addr="${escapeHtml(c.id)}">🚚 Usar en entrega</button>` : ''}
+          <button type="button" class="btn-outline btn-sm" data-edit-cli="${escapeHtml(c.id)}">✎ Editar</button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  grid.querySelectorAll('[data-edit-cli]').forEach((b) => {
+    b.addEventListener('click', () => openClienteModal(b.dataset.editCli));
+  });
+  grid.querySelectorAll('[data-use-cli-addr]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const cli = state.clientes.find((c) => String(c.id) === String(b.dataset.useCliAddr));
+      if (!cli) return;
+      document.querySelector('.tab-btn[data-tab="registrar"]')?.click();
+      $('btnTipoVenta')?.click();
+      if (!$('togglePedidoEntrega').checked) $('togglePedidoEntrega').click();
+      state.delivery.destLabel = cli.direccion;
+      if ($('deliverySummary')) $('deliverySummary').textContent = `Destino: ${cli.direccion}`;
+      if ($('inputNotas') && !$('inputNotas').value) $('inputNotas').value = cli.nombre;
+      showToast(`Dirección de ${cli.nombre} lista para entrega.`);
+    });
+  });
+}
+
+function openClienteModal(cliId = null) {
+  const modal = $('clienteModal');
+  const cli = cliId ? state.clientes.find((c) => String(c.id) === String(cliId)) : null;
+  $('clienteModalTitle').textContent = cli ? 'Editar contacto' : 'Nuevo contacto';
+  $('cliId').value = cli ? cli.id : '';
+  $('cliNombre').value = cli ? cli.nombre : '';
+  $('cliTipo').value = cli ? cli.tipo || 'Cliente' : 'Cliente';
+  $('cliTelefono').value = cli ? cli.telefono || '' : '';
+  $('cliDireccion').value = cli ? cli.direccion || '' : '';
+  $('cliNotas').value = cli ? cli.notas || '' : '';
+  $('btnDeleteCliente')?.classList.toggle('hidden', !cli);
+  modal.classList.remove('hidden');
+}
+
+function initClientesFeature() {
+  $('btnAddCliente')?.addEventListener('click', () => openClienteModal(null));
+  $('btnCloseClienteModal')?.addEventListener('click', () => $('clienteModal').classList.add('hidden'));
+  $('btnCancelClienteModal')?.addEventListener('click', () => $('clienteModal').classList.add('hidden'));
+  $('clienteSearch')?.addEventListener('input', renderClientes);
+
+  document.querySelectorAll('[data-cli-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-cli-filter]').forEach((b) => b.classList.remove('active-view'));
+      btn.classList.add('active-view');
+      state.clientesFilter = btn.dataset.cliFilter;
+      renderClientes();
+    });
+  });
+
+  $('btnDeleteCliente')?.addEventListener('click', async () => {
+    const id = $('cliId').value;
+    if (!id || !confirm('¿Eliminar este contacto?')) return;
+    try {
+      await postToSheet({ action: 'deleteCliente', id });
+      state.clientes = state.clientes.filter((c) => String(c.id) !== String(id));
+      if (!state.scriptUrl) saveLocalData();
+      $('clienteModal').classList.add('hidden');
+      renderAll();
+      showToast('Contacto eliminado.');
+    } catch (err) {
+      showToast(err.message || 'No se pudo eliminar.');
+    }
+  });
+
+  $('clienteForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('cliId').value;
+    const nombre = $('cliNombre').value.trim();
+    if (!nombre) {
+      showToast('Escribe el nombre del contacto.');
+      return;
+    }
+    const cliente = {
+      id: id || nextSequentialId('CLI', state.clientes, 'id'),
+      nombre,
+      tipo: $('cliTipo').value,
+      telefono: $('cliTelefono').value.trim(),
+      direccion: $('cliDireccion').value.trim(),
+      lat: '',
+      lng: '',
+      notas: $('cliNotas').value.trim(),
+    };
+    try {
+      await postToSheet({ action: id ? 'updateCliente' : 'addCliente', cliente });
+      if (id) {
+        const idx = state.clientes.findIndex((c) => String(c.id) === String(id));
+        if (idx >= 0) state.clientes[idx] = cliente;
+      } else {
+        state.clientes.push(cliente);
+      }
+      if (!state.scriptUrl) saveLocalData();
+      $('clienteModal').classList.add('hidden');
+      renderAll();
+      showToast(id ? 'Contacto actualizado.' : 'Contacto guardado.');
+    } catch (err) {
+      showToast(err.message || 'No se pudo guardar.');
+    }
+  });
+
+  // Botones de filtro rápido en Inventario
+  const toggleLow = () => {
+    state.lowStockOnly = !state.lowStockOnly;
+    renderIngredientes();
+  };
+  $('btnToggleLowStockOnly')?.addEventListener('click', toggleLow);
+  $('btnFilterLowStock')?.addEventListener('click', () => {
+    state.lowStockOnly = true;
+    renderIngredientes();
+  });
+
+  $('pedidoClienteSelect')?.addEventListener('change', (e) => {
+    const cli = state.clientes.find((c) => String(c.id) === String(e.target.value));
+    if (!cli) return;
+    if (cli.direccion) state.delivery.destLabel = cli.direccion;
+    if ($('inputNotas') && !$('inputNotas').value) $('inputNotas').value = cli.nombre;
+    if ($('deliveryCostSummary')) {
+      $('deliveryCostSummary').textContent = cli.direccion
+        ? `Destino guardado: ${cli.direccion} (puedes ajustar en el mapa)`
+        : `Cliente: ${cli.nombre}`;
+    }
+  });
+}
+
 function renderAll() {
   populateCatalogSelects();
   populateVentaProductSelect();
   populateMermaProductSelect();
   populateGastoIngredienteSelect();
   populateTicketAndTiendaOptions();
+  populateClienteSelects();
   populateMonthFilter();
   populateChartYearFilter();
   renderUsersAdmin();
   renderProductos();
   renderIngredientes();
+  renderPedidos();
+  renderClientes();
   renderDashboard();
   renderMesesTab();
   renderHistorial();
+  updateTabBadges();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -4317,6 +5106,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initEditMovimientoModal();
   initProductModal();
   initIngredienteModal();
+  initPedidosFeature();
+  initClientesFeature();
   initSettingsModal();
 
   $('btnHistViewMovs').addEventListener('click', () => {

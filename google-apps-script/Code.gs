@@ -24,6 +24,8 @@ const SHEETS = {
   GRAFICAS: 'Graficas',
   REGISTRO: 'Registro_Rapido',
   ENTREGAS: 'Entregas',
+  PEDIDOS: 'Pedidos',
+  CLIENTES: 'Clientes',
 };
 
 function onOpen() {
@@ -285,6 +287,8 @@ function ensureIngredientesSheet(ss) {
     'gasto_acumulado',
     'cantidad_total',
     'costo_promedio_auto',
+    'stock_actual',
+    'stock_minimo',
   ]);
   if (ingSheet.getLastColumn() < 8) {
     const extra = ['gasto_acumulado', 'cantidad_total', 'costo_promedio_auto'];
@@ -293,6 +297,14 @@ function ensureIngredientesSheet(ss) {
     r.setBackground('#4D1D20');
     r.setFontColor('#FFFDF9');
     r.setFontWeight('bold');
+  }
+  if (ingSheet.getLastColumn() < 10) {
+    const stockCols = ['stock_actual', 'stock_minimo'];
+    const r2 = ingSheet.getRange(1, 9, 1, stockCols.length);
+    r2.setValues([stockCols]);
+    r2.setBackground('#4D1D20');
+    r2.setFontColor('#FFFDF9');
+    r2.setFontWeight('bold');
   }
   if (ingSheet.getLastRow() <= 1) {
     const defaults = [
@@ -833,6 +845,41 @@ function ensureEntregasSheet(ss) {
   ]);
 }
 
+function ensurePedidosSheet(ss) {
+  return ensureSheet(ss, SHEETS.PEDIDOS, [
+    'id',
+    'fecha_pedido',
+    'fecha_entrega',
+    'hora_entrega',
+    'cliente',
+    'telefono',
+    'direccion',
+    'lat',
+    'lng',
+    'items_json',
+    'envio_monto',
+    'total',
+    'anticipo',
+    'estado',
+    'notas',
+    'responsable',
+    'no_ticket',
+  ]);
+}
+
+function ensureClientesSheet(ss) {
+  return ensureSheet(ss, SHEETS.CLIENTES, [
+    'id',
+    'nombre',
+    'tipo',
+    'telefono',
+    'direccion',
+    'lat',
+    'lng',
+    'notas',
+  ]);
+}
+
 function ensureProductosSheet(ss) {
   const prodSheet = ensureSheet(ss, SHEETS.PRODUCTOS, [
     'id',
@@ -898,6 +945,8 @@ function doGet(e) {
       ensureIngredientesSheet(ss);
       ensureRecetasSheet(ss);
       ensureEntregasSheet(ss);
+      ensurePedidosSheet(ss);
+      ensureClientesSheet(ss);
       return jsonResponse({
         ok: true,
         movimientos: readTable(SHEETS.MOVIMIENTOS),
@@ -909,6 +958,8 @@ function doGet(e) {
         ingredientes: readTable(SHEETS.INGREDIENTES),
         recetas: readTable(SHEETS.RECETAS),
         entregas: readTable(SHEETS.ENTREGAS),
+        pedidos: readTable(SHEETS.PEDIDOS),
+        clientes: readTable(SHEETS.CLIENTES),
         catalogos: readCatalogos(),
       });
     }
@@ -1352,6 +1403,141 @@ function doPost(e) {
         ]);
       });
       buildCosteoSheet(ss);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'updateIngredienteStock') {
+      const sheet = ensureIngredientesSheet(ss);
+      const updates = Array.isArray(body.updates) ? body.updates : [body];
+      const data = sheet.getDataRange().getValues();
+      updates.forEach((u) => {
+        for (let i = 1; i < data.length; i++) {
+          if (String(data[i][0]) === String(u.id)) {
+            const curStock = Number(data[i][8] || 0);
+            const curMin = Number(data[i][9] || 0);
+            const nextStock =
+              u.stock_actual !== undefined
+                ? Math.max(0, Number(u.stock_actual) || 0)
+                : Math.max(0, curStock + (Number(u.delta) || 0));
+            const nextMin =
+              u.stock_minimo !== undefined ? Math.max(0, Number(u.stock_minimo) || 0) : curMin;
+            sheet.getRange(i + 1, 9, 1, 2).setValues([[nextStock, nextMin]]);
+            data[i][8] = nextStock;
+            data[i][9] = nextMin;
+            break;
+          }
+        }
+      });
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'addPedido') {
+      const p = body.pedido || {};
+      const sheet = ensurePedidosSheet(ss);
+      const id = p.id || nextSeqId(sheet, 'PED');
+      sheet.appendRow([
+        id,
+        p.fecha_pedido || '',
+        p.fecha_entrega || '',
+        p.hora_entrega || '',
+        p.cliente || '',
+        p.telefono || '',
+        p.direccion || '',
+        p.lat || '',
+        p.lng || '',
+        p.items_json || '[]',
+        Number(p.envio_monto || 0),
+        Number(p.total || 0),
+        Number(p.anticipo || 0),
+        p.estado || 'Pendiente',
+        p.notas || '',
+        p.responsable || '',
+        p.no_ticket || '',
+      ]);
+      return jsonResponse({ ok: true, id: id });
+    }
+
+    if (body.action === 'updatePedido') {
+      const p = body.pedido || {};
+      const sheet = ensurePedidosSheet(ss);
+      const data = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(p.id)) {
+          sheet.getRange(i + 1, 1, 1, 17).setValues([
+            [
+              p.id,
+              p.fecha_pedido !== undefined ? p.fecha_pedido : data[i][1],
+              p.fecha_entrega !== undefined ? p.fecha_entrega : data[i][2],
+              p.hora_entrega !== undefined ? p.hora_entrega : data[i][3],
+              p.cliente !== undefined ? p.cliente : data[i][4],
+              p.telefono !== undefined ? p.telefono : data[i][5],
+              p.direccion !== undefined ? p.direccion : data[i][6],
+              p.lat !== undefined ? p.lat : data[i][7],
+              p.lng !== undefined ? p.lng : data[i][8],
+              p.items_json !== undefined ? p.items_json : data[i][9],
+              p.envio_monto !== undefined ? Number(p.envio_monto || 0) : data[i][10],
+              p.total !== undefined ? Number(p.total || 0) : data[i][11],
+              p.anticipo !== undefined ? Number(p.anticipo || 0) : data[i][12],
+              p.estado !== undefined ? p.estado : data[i][13],
+              p.notas !== undefined ? p.notas : data[i][14],
+              p.responsable !== undefined ? p.responsable : data[i][15],
+              p.no_ticket !== undefined ? p.no_ticket : data[i][16],
+            ],
+          ]);
+          break;
+        }
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'deletePedido') {
+      deleteRowsByColumn(ensurePedidosSheet(ss), 0, body.id);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'addCliente') {
+      const c = body.cliente || {};
+      const sheet = ensureClientesSheet(ss);
+      const id = c.id || nextSeqId(sheet, 'CLI');
+      sheet.appendRow([
+        id,
+        c.nombre || '',
+        c.tipo || 'Cliente',
+        c.telefono || '',
+        c.direccion || '',
+        c.lat || '',
+        c.lng || '',
+        c.notas || '',
+      ]);
+      return jsonResponse({ ok: true, id: id });
+    }
+
+    if (body.action === 'updateCliente') {
+      const c = body.cliente || {};
+      const sheet = ensureClientesSheet(ss);
+      const data = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(c.id)) {
+          sheet.getRange(i + 1, 1, 1, 8).setValues([
+            [
+              c.id,
+              c.nombre !== undefined ? c.nombre : data[i][1],
+              c.tipo !== undefined ? c.tipo : data[i][2],
+              c.telefono !== undefined ? c.telefono : data[i][3],
+              c.direccion !== undefined ? c.direccion : data[i][4],
+              c.lat !== undefined ? c.lat : data[i][5],
+              c.lng !== undefined ? c.lng : data[i][6],
+              c.notas !== undefined ? c.notas : data[i][7],
+            ],
+          ]);
+          break;
+        }
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'deleteCliente') {
+      deleteRowsByColumn(ensureClientesSheet(ss), 0, body.id);
       return jsonResponse({ ok: true });
     }
 

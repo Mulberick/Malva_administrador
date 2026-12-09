@@ -46,22 +46,39 @@
     <!-- Navigation Tabs -->
     <nav class="tabs" role="tablist" aria-label="Secciones principales">
       <button type="button" class="tab-btn active" data-tab="registrar" role="tab" aria-selected="true">
-        <span>＋</span> Registrar
+        <span class="tab-ico">➕</span>
+        <span class="tab-lbl">Registrar</span>
       </button>
-      <button type="button" class="tab-btn" data-tab="productos" role="tab" aria-selected="false">
-        <span>🍰</span> Productos
+      <button type="button" class="tab-btn" data-tab="pedidos" role="tab" aria-selected="false">
+        <span class="tab-ico">📦</span>
+        <span class="tab-lbl">Pedidos</span>
+        <span class="tab-badge hidden" id="pedidosBadge">0</span>
       </button>
       <button type="button" class="tab-btn" data-tab="ingredientes" role="tab" aria-selected="false">
-        <span>🧂</span> Ingredientes
+        <span class="tab-ico">🧂</span>
+        <span class="tab-lbl">Inventario</span>
+        <span class="tab-badge tab-badge-warn hidden" id="stockLowBadge">0</span>
       </button>
-      <button type="button" class="tab-btn" data-tab="dashboard" role="tab" aria-selected="false">
-        <span>📊</span> Dashboard
-      </button>
-      <button type="button" class="tab-btn" data-tab="meses" role="tab" aria-selected="false">
-        <span>📅</span> Pagos a Meses
+      <button type="button" class="tab-btn" data-tab="productos" role="tab" aria-selected="false">
+        <span class="tab-ico">🍰</span>
+        <span class="tab-lbl">Productos</span>
       </button>
       <button type="button" class="tab-btn" data-tab="historial" role="tab" aria-selected="false">
-        <span>📋</span> Historial
+        <span class="tab-ico">📋</span>
+        <span class="tab-lbl">Historial</span>
+        <span class="tab-badge tab-badge-warn hidden" id="pendientesBadge">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="meses" role="tab" aria-selected="false">
+        <span class="tab-ico">💳</span>
+        <span class="tab-lbl">A Meses</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="clientes" role="tab" aria-selected="false">
+        <span class="tab-ico">👥</span>
+        <span class="tab-lbl">Clientes</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="dashboard" role="tab" aria-selected="false">
+        <span class="tab-ico">📊</span>
+        <span class="tab-lbl">Resumen</span>
       </button>
     </nav>
 
@@ -111,7 +128,8 @@
                 </div>
                 <div class="field field-full" id="mermaTiendaField">
                   <label for="inputMermaTienda">Tienda / Empresa / Restaurante (opcional)</label>
-                  <input type="text" id="inputMermaTienda" list="tiendaOptions" placeholder="Ej. Café Central, Restaurante..." autocomplete="off" />
+                  <input type="text" id="inputMermaTienda" list="clientesMuestraOptions" placeholder="Ej. Café Central, Restaurante..." autocomplete="off" />
+                  <datalist id="clientesMuestraOptions"></datalist>
                 </div>
               </div>
               <p class="muted small-note" id="mermaCostPreview">
@@ -176,6 +194,12 @@
                 </div>
 
                 <div class="pedido-subblock">
+                  <div class="field field-full" style="margin-bottom: 10px;">
+                    <label for="pedidoClienteSelect">Cliente guardado (opcional — llena dirección)</label>
+                    <select id="pedidoClienteSelect">
+                      <option value="">— Elegir cliente o usar mapa —</option>
+                    </select>
+                  </div>
                   <div class="delivery-header-row">
                     <h4>2. Entrega y gasolina</h4>
                     <button type="button" class="btn-primary btn-sm" id="btnOpenDeliveryMap">🗺️ Determinar ruta</button>
@@ -376,117 +400,7 @@
               </div>
 
               <div class="installments-body hidden" id="installmentsBody">
-                <!-- Detalle de Ticket e Ingrediente (solo para Gastos) -->
-            <div class="gasto-ticket-box hidden" id="gastoTicketHelper">
-              <div class="venta-mode-bar">
-                <span class="gasto-mode-title">Gasto rápido</span>
-                <label class="switch-label switch-compact">
-                  <input type="checkbox" id="toggleGastoTicketMulti" />
-                  <span>🧾 Ticket con varios artículos</span>
-                </label>
-              </div>
-
-              <div class="form-grid">
-                <div class="field field-full">
-                  <label for="inputTienda">Tienda / Proveedor (opcional)</label>
-                  <input type="text" id="inputTienda" list="tiendaOptions" placeholder="Ej. Sam's Club, Teresita..." autocomplete="off" />
-                  <datalist id="tiendaOptions"></datalist>
-                </div>
-              </div>
-
-              <div class="gasto-photos-box" id="gastoPhotosBox">
-                <input type="file" id="inputGastoCamara" accept="image/*" capture="environment" class="hidden" />
-                <input type="file" id="inputGastoFotos" accept="image/*" multiple class="hidden" />
-                <div class="gasto-photos-actions">
-                  <button type="button" class="btn-outline btn-sm" id="btnCameraGastoFoto">📷 Tomar foto</button>
-                  <button type="button" class="btn-outline btn-sm" id="btnPickGastoFotos">🖼️ Galería / archivos</button>
-                  <button type="button" class="btn-secondary btn-sm hidden" id="btnScanTicketOcr">🔍 Leer ingredientes (OCR)</button>
-                </div>
-                <div id="gastoFotosPreview" class="photos-preview-strip"></div>
-              </div>
-
-              <div class="form-grid" id="gastoSimpleRow">
-                <div class="field field-full">
-                  <label for="inputGastoIngrediente">Ingrediente / Insumo (opcional — actualiza costo promedio)</label>
-                  <select id="inputGastoIngrediente">
-                    <option value="">— Compra general / No aplica —</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="inputGastoCantidad">Cantidad comprada</label>
-                  <input type="number" id="inputGastoCantidad" step="0.01" min="0" placeholder="Ej. 1000" />
-                </div>
-                <div class="field">
-                  <label for="inputGastoUnidad">Unidad</label>
-                  <select id="inputGastoUnidad">
-                    <option value="g">g</option>
-                    <option value="kg">kg</option>
-                    <option value="oz">oz</option>
-                    <option value="lb">lb</option>
-                    <option value="ml">ml</option>
-                    <option value="L">L</option>
-                    <option value="pza">pza</option>
-                  </select>
-                </div>
-                <p class="muted small-note field-full" id="gastoUnitPreview">Costo unitario: —</p>
-              </div>
-
-              <!-- Panel Ticket con varios artículos -->
-              <div class="pedido-entrega-panel hidden" id="gastoMultiPanel">
-                <div class="pedido-subblock">
-                  <h4>Artículos del ticket</h4>
-                  <div class="form-grid">
-                    <div class="field field-full">
-                      <label for="gtIngrediente">Ingrediente / Insumo (opcional)</label>
-                      <select id="gtIngrediente">
-                        <option value="">— Compra general / No aplica —</option>
-                      </select>
-                    </div>
-                    <div class="field">
-                      <label for="gtConcepto">Concepto</label>
-                      <input type="text" id="gtConcepto" placeholder="Ej. Queso crema, Domos..." />
-                    </div>
-                    <div class="field">
-                      <label for="gtCategoria">Categoría</label>
-                      <select id="gtCategoria"></select>
-                    </div>
-                    <div class="field">
-                      <label for="gtCantidad">Cantidad</label>
-                      <input type="number" id="gtCantidad" step="0.01" min="0" placeholder="0" />
-                    </div>
-                    <div class="field">
-                      <label for="gtUnidad">Unidad</label>
-                      <select id="gtUnidad">
-                        <option value="g">g</option>
-                        <option value="kg">kg</option>
-                        <option value="oz">oz</option>
-                        <option value="lb">lb</option>
-                        <option value="ml">ml</option>
-                        <option value="L">L</option>
-                        <option value="pza">pza</option>
-                      </select>
-                    </div>
-                    <div class="field">
-                      <label for="gtMonto">Costo ($)</label>
-                      <div class="input-currency">
-                        <span>$</span>
-                        <input type="number" id="gtMonto" step="0.01" min="0.01" placeholder="0.00" />
-                      </div>
-                    </div>
-                    <div class="field gt-add-btn-wrap">
-                      <button type="button" class="btn-primary btn-sm" id="btnAddGtItem">＋ Agregar al ticket</button>
-                    </div>
-                  </div>
-                  <div id="gtItemsList" class="recipe-items-list" style="margin-top: 10px;"></div>
-                </div>
-                <div class="pedido-total-bar" id="gtTotalBar">
-                  <span>Total del ticket (0 art.):</span>
-                  <strong>$0.00</strong>
-                </div>
-              </div>
-            </div>
-
-            <div class="form-grid">
+                <div class="form-grid">
                   <div class="field">
                     <label for="inputMeses">Número de meses</label>
                     <select id="inputMeses">
@@ -544,29 +458,60 @@
         </div>
       </section>
 
-      <!-- TAB 3: INGREDIENTES Y COSTO UNITARIO -->
-      <section id="tab-ingredientes" class="tab-panel">
+      <!-- TAB: PEDIDOS PENDIENTES -->
+      <section id="tab-pedidos" class="tab-panel">
         <div class="panel-toolbar">
-          <h2>Ingredientes</h2>
-          <button type="button" class="btn-primary btn-sm" id="btnAddIngrediente">
-            ＋ Agregar
+          <h2>Pedidos por entregar</h2>
+          <button type="button" class="btn-primary btn-sm" id="btnAddPedido">
+            ＋ Nuevo pedido
           </button>
         </div>
 
         <div class="card">
-          <div class="products-toolbar">
-            <input type="search" id="ingredienteSearch" placeholder="Buscar ingrediente..." />
+          <div class="filter-pills-row">
+            <button type="button" class="pill-filter active-view" data-ped-filter="Pendiente">⏳ Pendientes</button>
+            <button type="button" class="pill-filter" data-ped-filter="Entregado">✅ Entregados</button>
+            <button type="button" class="pill-filter" data-ped-filter="todos">📋 Todos</button>
           </div>
+          <div id="pedidosList" class="pedidos-cards-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: INVENTARIO E INGREDIENTES -->
+      <section id="tab-ingredientes" class="tab-panel">
+        <div class="panel-toolbar">
+          <h2>Inventario e Ingredientes</h2>
+          <button type="button" class="btn-primary btn-sm" id="btnAddIngrediente">
+            ＋ Nuevo ingrediente
+          </button>
+        </div>
+
+        <div class="stock-alert-banner hidden" id="stockAlertBanner">
+          <div>
+            <strong>⚠️ Materiales por acabarse:</strong>
+            <span id="stockAlertText">0</span>
+          </div>
+          <button type="button" class="btn-outline btn-sm" id="btnFilterLowStock">Ver solo faltantes</button>
+        </div>
+
+        <div class="card">
+          <div class="products-toolbar inventory-toolbar">
+            <input type="search" id="ingredienteSearch" placeholder="Buscar ingrediente o empaque..." />
+            <button type="button" class="btn-outline btn-sm" id="btnToggleLowStockOnly">⚠️ Solo por acabarse</button>
+          </div>
+          <p class="muted small-note" style="margin-bottom: 12px;">
+            Usa los botones <strong>－</strong> y <strong>＋</strong> para ajustar existencias rápido, o toca el número para escribir la cantidad exacta.
+          </p>
           <div class="table-wrap desktop-only-table">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Ingrediente</th>
+                  <th>Ingrediente / Empaque</th>
                   <th>Categoría</th>
-                  <th>Gasto Acum.</th>
-                  <th>Cant. Total</th>
-                  <th>Unidad</th>
+                  <th>Existencia (Stock)</th>
+                  <th>Estado</th>
                   <th>Costo / u</th>
+                  <th>Editar</th>
                 </tr>
               </thead>
               <tbody id="ingredientesBody"></tbody>
@@ -790,6 +735,13 @@
           </div>
         </div>
 
+        <div class="card pendientes-summary-card hidden" id="cuentasPendientesCard">
+          <div class="card-header">
+            <h3>💰 Cuentas por cobrar y reembolsos</h3>
+          </div>
+          <div id="cuentasPendientesBody" class="pendientes-grid"></div>
+        </div>
+
         <div class="card" id="histMovsCard">
           <div class="filters-bar">
             <input type="search" id="histSearch" placeholder="Buscar concepto o nota..." />
@@ -860,6 +812,28 @@
           <div id="ticketsSummaryCards" class="ingredients-cards mobile-only-cards"></div>
         </div>
       </section>
+
+      <!-- TAB: DIRECTORIO DE CLIENTES Y PUNTOS DE MUESTRA -->
+      <section id="tab-clientes" class="tab-panel">
+        <div class="panel-toolbar">
+          <h2>Clientes y Puntos de Muestra</h2>
+          <button type="button" class="btn-primary btn-sm" id="btnAddCliente">
+            ＋ Agregar contacto
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="products-toolbar inventory-toolbar">
+            <input type="search" id="clienteSearch" placeholder="Buscar por nombre, teléfono o dirección..." />
+            <div class="filter-pills-row" style="margin-bottom: 0;">
+              <button type="button" class="pill-filter active-view" data-cli-filter="todos">Todos</button>
+              <button type="button" class="pill-filter" data-cli-filter="Cliente">👤 Clientes</button>
+              <button type="button" class="pill-filter" data-cli-filter="Tienda / Muestra">🏪 Puntos de muestra</button>
+            </div>
+          </div>
+          <div id="clientesGrid" class="pedidos-cards-grid"></div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -878,6 +852,7 @@
       <div class="modal-actions modal-actions-between">
         <button type="button" class="btn-danger-outline btn-sm" id="btnStartDeleteTicket">🗑 Eliminar ticket</button>
         <div class="modal-actions-right">
+          <button type="button" class="btn-secondary btn-sm" id="btnShareTicketWa">💬 WhatsApp</button>
           <button type="button" class="btn-outline btn-sm" id="btnOpenEditTicket">✎ Editar</button>
           <button type="button" class="btn-primary btn-sm" id="btnDoneTicketModal">Cerrar</button>
         </div>
@@ -1274,6 +1249,17 @@
             <input type="number" id="ingCostoManual" step="0.0001" min="0" placeholder="0.0000" />
           </div>
         </div>
+
+        <div class="form-grid" style="margin-top: 10px;">
+          <div class="field">
+            <label for="ingStockActual">Existencia actual (<span id="ingStockUnitLabel1">g</span>)</label>
+            <input type="number" id="ingStockActual" step="0.01" min="0" placeholder="0" />
+          </div>
+          <div class="field">
+            <label for="ingStockMinimo">Aviso cuando quede menos de</label>
+            <input type="number" id="ingStockMinimo" step="0.01" min="0" placeholder="0 (sin aviso)" />
+          </div>
+        </div>
         <div class="modal-actions modal-actions-between">
           <button type="button" class="btn-danger-outline hidden" id="btnDeleteIngrediente">🗑</button>
           <div class="modal-actions-right">
@@ -1398,6 +1384,137 @@
       </div>
 
       <button type="button" class="btn-primary btn-lg" id="btnFinishMapRoute">✓ Terminar</button>
+    </div>
+  </div>
+
+  <!-- Modal Nuevo / Editar Pedido Pendiente -->
+  <div class="modal-backdrop hidden" id="pedidoModal" role="dialog" aria-modal="true" aria-labelledby="pedidoModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="pedidoModalTitle">Nuevo Pedido</h2>
+        <button type="button" class="btn-icon" id="btnClosePedidoModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="pedidoModalForm" novalidate>
+        <input type="hidden" id="pedId" />
+        <div class="form-grid">
+          <div class="field">
+            <label for="pedFechaEntrega">Fecha de entrega</label>
+            <input type="date" id="pedFechaEntrega" required />
+          </div>
+          <div class="field">
+            <label for="pedHoraEntrega">Hora aproximada</label>
+            <input type="time" id="pedHoraEntrega" value="15:00" />
+          </div>
+          <div class="field">
+            <label for="pedClienteSelect">Cliente guardado (opcional)</label>
+            <select id="pedClienteSelect">
+              <option value="">— Escribir cliente nuevo —</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="pedCliente">Nombre del cliente</label>
+            <input type="text" id="pedCliente" placeholder="Ej. Sra. Lupita" required />
+          </div>
+          <div class="field">
+            <label for="pedTelefono">Teléfono / WhatsApp (opcional)</label>
+            <input type="tel" id="pedTelefono" placeholder="Ej. 6671234567" />
+          </div>
+          <div class="field">
+            <label for="pedDireccion">Dirección de entrega (o "Recoge en tienda")</label>
+            <input type="text" id="pedDireccion" placeholder="Ej. Col. Chapultepec #123" />
+          </div>
+        </div>
+
+        <div class="pedido-subblock" style="margin-top: 10px;">
+          <h4>Productos del pedido</h4>
+          <div class="pedido-add-row">
+            <select id="pedProdSelect"></select>
+            <select id="pedTarifaSelect">
+              <option value="precio_cliente_individual">Cliente · Indiv.</option>
+              <option value="precio_cliente_mayoreo">Cliente · May.</option>
+              <option value="precio_empresa_individual">Empresa · Indiv.</option>
+              <option value="precio_empresa_mayoreo">Empresa · May.</option>
+            </select>
+            <input type="number" id="pedProdQty" min="1" step="1" value="1" aria-label="Cantidad" />
+            <button type="button" class="btn-primary btn-sm" id="btnAddPedModalItem">＋ Agregar</button>
+          </div>
+          <div id="pedModalItemsList" class="recipe-items-list"></div>
+        </div>
+
+        <div class="form-grid" style="margin-top: 10px;">
+          <div class="field">
+            <label for="pedEnvio">Costo de envío ($)</label>
+            <input type="number" id="pedEnvio" step="0.01" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label for="pedTotal">Total del pedido ($)</label>
+            <input type="number" id="pedTotal" step="0.01" min="0" value="0" required />
+          </div>
+          <div class="field">
+            <label for="pedAnticipo">Anticipo recibido ($)</label>
+            <input type="number" id="pedAnticipo" step="0.01" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label>Falta por cobrar</label>
+            <div class="cuota-preview" id="pedSaldoPreview">$0.00</div>
+          </div>
+          <div class="field field-full">
+            <label for="pedNotas">Notas (dedicatoria, sabor, detalles...)</label>
+            <input type="text" id="pedNotas" placeholder="Ej. Letrero Feliz Cumpleaños..." />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-outline" id="btnCancelPedidoModal">Cancelar</button>
+          <button type="submit" class="btn-primary" id="btnSavePedidoModal">Guardar pedido</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Cliente / Punto de Muestra -->
+  <div class="modal-backdrop hidden" id="clienteModal" role="dialog" aria-modal="true" aria-labelledby="clienteModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="clienteModalTitle">Contacto</h2>
+        <button type="button" class="btn-icon" id="btnCloseClienteModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="clienteForm" novalidate>
+        <input type="hidden" id="cliId" />
+        <div class="field">
+          <label for="cliNombre">Nombre del cliente o tienda</label>
+          <input type="text" id="cliNombre" placeholder="Ej. Café Central / Sra. María" required />
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="cliTipo">Tipo</label>
+            <select id="cliTipo">
+              <option value="Cliente">👤 Cliente</option>
+              <option value="Tienda / Muestra">🏪 Tienda / Punto de muestra</option>
+              <option value="Ambos">⭐ Ambos</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cliTelefono">Teléfono / WhatsApp</label>
+            <input type="tel" id="cliTelefono" placeholder="Ej. 6671234567" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="cliDireccion">Dirección (para entregas rápidas)</label>
+          <input type="text" id="cliDireccion" placeholder="Ej. Av. Álvaro Obregón #450" />
+        </div>
+        <div class="field">
+          <label for="cliNotas">Notas (preferencias, muestras dejadas...)</label>
+          <input type="text" id="cliNotas" placeholder="Ej. Se dejó muestra de pay el 04/12" />
+        </div>
+        <div class="modal-actions modal-actions-between">
+          <button type="button" class="btn-danger-outline btn-sm hidden" id="btnDeleteCliente">Eliminar</button>
+          <div class="modal-actions-right">
+            <button type="button" class="btn-outline" id="btnCancelClienteModal">Cancelar</button>
+            <button type="submit" class="btn-primary">Guardar</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 
