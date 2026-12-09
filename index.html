@@ -495,8 +495,13 @@
         </div>
 
         <div class="card">
+          <div class="filter-pills-row">
+            <button type="button" class="pill-filter active-view" data-inv-filter="todos">📋 Todos</button>
+            <button type="button" class="pill-filter" data-inv-filter="productos">🍰 Productos disponibles</button>
+            <button type="button" class="pill-filter" data-inv-filter="ingredientes">🧂 Ingredientes y empaques</button>
+          </div>
           <div class="products-toolbar inventory-toolbar">
-            <input type="search" id="ingredienteSearch" placeholder="Buscar ingrediente o empaque..." />
+            <input type="search" id="ingredienteSearch" placeholder="Buscar producto, ingrediente o empaque..." />
             <button type="button" class="btn-outline btn-sm" id="btnToggleLowStockOnly">⚠️ Solo por acabarse</button>
           </div>
           <p class="muted small-note" style="margin-bottom: 12px;">
@@ -1419,9 +1424,15 @@
             <label for="pedTelefono">Teléfono / WhatsApp (opcional)</label>
             <input type="tel" id="pedTelefono" placeholder="Ej. 6671234567" />
           </div>
-          <div class="field">
-            <label for="pedDireccion">Dirección de entrega (o "Recoge en tienda")</label>
-            <input type="text" id="pedDireccion" placeholder="Ej. Col. Chapultepec #123" />
+          <div class="field field-full">
+            <label for="pedDireccion">Dirección de entrega (usa el mapa para calcular envío)</label>
+            <div class="inline-input-btn-row">
+              <input type="text" id="pedDireccion" placeholder="Toca el botón de mapa o escribe dirección..." />
+              <button type="button" class="btn-secondary btn-sm" id="btnOpenPedMap">🗺️ Calcular envío</button>
+            </div>
+            <input type="hidden" id="pedLat" />
+            <input type="hidden" id="pedLng" />
+            <p class="muted small-note" id="pedDeliverySummary"></p>
           </div>
         </div>
 
@@ -1500,8 +1511,13 @@
           </div>
         </div>
         <div class="field">
-          <label for="cliDireccion">Dirección (para entregas rápidas)</label>
-          <input type="text" id="cliDireccion" placeholder="Ej. Av. Álvaro Obregón #450" />
+          <label for="cliDireccion">Dirección / Ubicación (para entregas rápidas)</label>
+          <div class="inline-input-btn-row">
+            <input type="text" id="cliDireccion" placeholder="Ej. Av. Álvaro Obregón #450" />
+            <button type="button" class="btn-secondary btn-sm" id="btnOpenCliMap">📍 Mapa</button>
+          </div>
+          <input type="hidden" id="cliLat" />
+          <input type="hidden" id="cliLng" />
         </div>
         <div class="field">
           <label for="cliNotas">Notas (preferencias, muestras dejadas...)</label>

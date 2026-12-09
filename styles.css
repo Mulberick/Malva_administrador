@@ -1229,8 +1229,8 @@ select:focus {
 
 .products-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
 }
 
 .product-card {
@@ -1245,6 +1245,8 @@ select:focus {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .product-card:hover {
@@ -1289,6 +1291,8 @@ select:focus {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .product-price-col h5 {
@@ -2440,4 +2444,15 @@ select:focus {
 
 .pendiente-item:last-child {
   border-bottom: none;
+}
+
+.inline-input-btn-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.inline-input-btn-row input {
+  flex: 1 1 auto;
+  min-width: 0;
 }

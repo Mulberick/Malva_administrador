@@ -892,6 +892,8 @@ function ensureProductosSheet(ss) {
     'es_subreceta',
     'rendimiento_cantidad',
     'rendimiento_unidad',
+    'stock_actual',
+    'stock_minimo',
   ]);
   if (prodSheet.getLastColumn() < 10) {
     const extra = ['es_subreceta', 'rendimiento_cantidad', 'rendimiento_unidad'];
@@ -900,6 +902,14 @@ function ensureProductosSheet(ss) {
     r.setBackground('#4D1D20');
     r.setFontColor('#FFFDF9');
     r.setFontWeight('bold');
+  }
+  if (prodSheet.getLastColumn() < 12) {
+    const stockCols = ['stock_actual', 'stock_minimo'];
+    const r2 = prodSheet.getRange(1, 11, 1, stockCols.length);
+    r2.setValues([stockCols]);
+    r2.setBackground('#4D1D20');
+    r2.setFontColor('#FFFDF9');
+    r2.setFontWeight('bold');
   }
 
   if (prodSheet.getLastRow() <= 1) {
@@ -1406,28 +1416,36 @@ function doPost(e) {
       return jsonResponse({ ok: true });
     }
 
-    if (body.action === 'updateIngredienteStock') {
-      const sheet = ensureIngredientesSheet(ss);
+    if (body.action === 'updateIngredienteStock' || body.action === 'updateStock') {
       const updates = Array.isArray(body.updates) ? body.updates : [body];
-      const data = sheet.getDataRange().getValues();
-      updates.forEach((u) => {
-        for (let i = 1; i < data.length; i++) {
-          if (String(data[i][0]) === String(u.id)) {
-            const curStock = Number(data[i][8] || 0);
-            const curMin = Number(data[i][9] || 0);
-            const nextStock =
-              u.stock_actual !== undefined
-                ? Math.max(0, Number(u.stock_actual) || 0)
-                : Math.max(0, curStock + (Number(u.delta) || 0));
-            const nextMin =
-              u.stock_minimo !== undefined ? Math.max(0, Number(u.stock_minimo) || 0) : curMin;
-            sheet.getRange(i + 1, 9, 1, 2).setValues([[nextStock, nextMin]]);
-            data[i][8] = nextStock;
-            data[i][9] = nextMin;
-            break;
+      const ingUpdates = updates.filter((u) => !String(u.id || '').startsWith('PROD'));
+      const prodUpdates = updates.filter((u) => String(u.id || '').startsWith('PROD'));
+
+      const applyStockToSheet = (sheet, startCol, list) => {
+        if (!list.length) return;
+        const data = sheet.getDataRange().getValues();
+        list.forEach((u) => {
+          for (let i = 1; i < data.length; i++) {
+            if (String(data[i][0]) === String(u.id)) {
+              const curStock = Number(data[i][startCol - 1] || 0);
+              const curMin = Number(data[i][startCol] || 0);
+              const nextStock =
+                u.stock_actual !== undefined
+                  ? Math.max(0, Number(u.stock_actual) || 0)
+                  : Math.max(0, curStock + (Number(u.delta) || 0));
+              const nextMin =
+                u.stock_minimo !== undefined ? Math.max(0, Number(u.stock_minimo) || 0) : curMin;
+              sheet.getRange(i + 1, startCol, 1, 2).setValues([[nextStock, nextMin]]);
+              data[i][startCol - 1] = nextStock;
+              data[i][startCol] = nextMin;
+              break;
+            }
           }
-        }
-      });
+        });
+      };
+
+      applyStockToSheet(ensureIngredientesSheet(ss), 9, ingUpdates);
+      applyStockToSheet(ensureProductosSheet(ss), 11, prodUpdates);
       return jsonResponse({ ok: true });
     }
 

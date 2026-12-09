@@ -98,6 +98,8 @@ const state = {
   pedModalItems: [],
   pedidosFilter: 'Pendiente',
   clientesFilter: 'todos',
+  inventoryFilter: 'todos',
+  mapPickerTarget: 'registrar',
   lowStockOnly: false,
   gastoTicketItems: [],
   gastoPhotos: [],
@@ -574,6 +576,7 @@ function initForm() {
   $('inputGastoIngrediente').addEventListener('change', () => {
     const ingId = $('inputGastoIngrediente').value;
     const ing = state.ingredientes.find((i) => String(i.id) === String(ingId));
+    const prod = !ing ? state.productos.find((p) => String(p.id) === String(ingId)) : null;
     if (ing) {
       $('inputGastoUnidad').value = ing.unidad_base || 'g';
       if (!$('inputConcepto').value.trim()) {
@@ -584,6 +587,11 @@ function initForm() {
         o.value.toLowerCase().includes(String(ing.categoria || '').toLowerCase().slice(0, 5))
       );
       if (matchCat) catSel.value = matchCat.value;
+    } else if (prod) {
+      $('inputGastoUnidad').value = prod.rendimiento_unidad || 'pza';
+      if (!$('inputConcepto').value.trim()) {
+        $('inputConcepto').value = prod.nombre;
+      }
     }
     updateGastoUnitPreview();
   });
@@ -2078,14 +2086,23 @@ function normalizeCantidad(qty, unit, baseUnit = '') {
 }
 
 function populateGastoIngredienteSelect() {
+  const sellableProds = state.productos.filter((p) => !isSubrecetaProd(p));
+  const prodOpts = sellableProds
+    .map(
+      (p) =>
+        `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)} (${escapeHtml(p.rendimiento_unidad || 'pza')})</option>`
+    )
+    .join('');
+  const ingOpts = state.ingredientes
+    .map(
+      (i) =>
+        `<option value="${escapeHtml(i.id)}">${escapeHtml(i.nombre)} (${escapeHtml(i.unidad_base)})</option>`
+    )
+    .join('');
   const html =
     `<option value="">— Compra general / No aplica —</option>` +
-    state.ingredientes
-      .map(
-        (i) =>
-          `<option value="${escapeHtml(i.id)}">${escapeHtml(i.nombre)} (${escapeHtml(i.unidad_base)})</option>`
-      )
-      .join('');
+    (prodOpts ? `<optgroup label="🍰 Productos disponibles (suma a inventario)">${prodOpts}</optgroup>` : '') +
+    (ingOpts ? `<optgroup label="🧂 Ingredientes y empaques">${ingOpts}</optgroup>` : '');
   [$('inputGastoIngrediente'), $('gtIngrediente')].forEach((sel) => {
     if (!sel) return;
     const prev = sel.value;
@@ -2668,15 +2685,111 @@ function setPedidoModeUI(active) {
   }
 }
 
-function openDeliveryMapModal() {
+function openDeliveryMapModal(target = 'registrar') {
+  state.mapPickerTarget = target;
   $('mapFullscreenModal').classList.remove('hidden');
   $('mapFormulaPopover').classList.add('hidden');
   initDeliveryMap();
+  if (target === 'cliente' || target === 'pedido') {
+    state.delivery.pinMode = 'dest';
+    $('btnPinDestino')?.classList.add('active-view');
+    $('btnPinOrigen')?.classList.remove('active-view');
+  }
 }
 
-function closeDeliveryMapModal() {
+function closeDeliveryMapModal(saveSelection = false) {
   $('mapFullscreenModal').classList.add('hidden');
   $('mapFormulaPopover').classList.add('hidden');
+  if (!saveSelection) {
+    state.mapPickerTarget = 'registrar';
+    return;
+  }
+
+  const dest = state.delivery.dest;
+  const destAddr =
+    state.delivery.destLabel || (dest ? `${dest.lat.toFixed(5)}, ${dest.lng.toFixed(5)}` : '');
+
+  if (state.mapPickerTarget === 'cliente') {
+    if ($('cliDireccion') && destAddr) $('cliDireccion').value = destAddr;
+    if ($('cliLat') && dest) $('cliLat').value = dest.lat.toFixed(6);
+    if ($('cliLng') && dest) $('cliLng').value = dest.lng.toFixed(6);
+    if (dest) showToast('Ubicación seleccionada para el contacto.');
+  } else if (state.mapPickerTarget === 'pedido') {
+    if ($('pedDireccion') && destAddr) $('pedDireccion').value = destAddr;
+    if ($('pedLat') && dest) $('pedLat').value = dest.lat.toFixed(6);
+    if ($('pedLng') && dest) $('pedLng').value = dest.lng.toFixed(6);
+    const envio = parseFloat($('inputEnvioMonto')?.value) || 0;
+    if ($('pedEnvio')) $('pedEnvio').value = envio.toFixed(2);
+    if ($('pedDeliverySummary') && $('deliveryCostSummary')) {
+      $('pedDeliverySummary').textContent = $('deliveryCostSummary').textContent;
+    }
+    updatePedModalTotals();
+
+    const selectedCliId = $('pedClienteSelect')?.value;
+    if (selectedCliId && dest) {
+      const cli = state.clientes.find((c) => String(c.id) === String(selectedCliId));
+      if (cli) {
+        cli.direccion = destAddr;
+        cli.lat = dest.lat.toFixed(6);
+        cli.lng = dest.lng.toFixed(6);
+        if (!state.scriptUrl) saveLocalData();
+        postToSheet({ action: 'updateCliente', cliente: cli }).catch(() => {});
+        showToast(`Envío calculado y destino guardado en ${cli.nombre}.`);
+      }
+    }
+  }
+  state.mapPickerTarget = 'registrar';
+}
+
+async function quickCalculateShippingToClient(destLat, destLng, onDone) {
+  const dLat = parseFloat(destLat);
+  const dLng = parseFloat(destLng);
+  if (Number.isNaN(dLat) || Number.isNaN(dLng)) return;
+
+  const getOrigin = () =>
+    new Promise((resolve) => {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, fromGps: true }),
+          () => {
+            try {
+              const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORIGIN_BASE) || 'null');
+              if (saved?.lat && saved?.lng) return resolve({ ...saved, fromGps: false });
+            } catch {}
+            resolve(state.delivery.origin ? { ...state.delivery.origin, fromGps: false } : null);
+          },
+          { timeout: 5000 }
+        );
+      } else {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORIGIN_BASE) || 'null');
+          if (saved?.lat && saved?.lng) return resolve({ ...saved, fromGps: false });
+        } catch {}
+        resolve(state.delivery.origin ? { ...state.delivery.origin, fromGps: false } : null);
+      }
+    });
+
+  const o = await getOrigin();
+  if (!o) return;
+  const d = { lat: dLat, lng: dLng };
+  let km = haversineKm(o, d) * 1.3;
+  let streetMode = false;
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${o.lng},${o.lat};${d.lng},${d.lat}?overview=false`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.code === 'Ok' && data.routes?.[0]) {
+      km = data.routes[0].distance / 1000;
+      streetMode = true;
+    }
+  } catch {}
+
+  const precioLitro = parseFloat($('gasPrecioLitro')?.value) || 24;
+  const rendimiento = Math.max(0.1, parseFloat($('gasRendimiento')?.value) || 12);
+  const idaVuelta = $('gasIdaVuelta') ? $('gasIdaVuelta').checked : true;
+  const totalKm = km * (idaVuelta ? 2 : 1);
+  const costo = Number((totalKm * (precioLitro / rendimiento)).toFixed(2));
+  onDone({ costo, km, totalKm, idaVuelta, streetMode, fromGps: o.fromGps });
 }
 
 function initPedidoEntregaControls() {
@@ -2686,9 +2799,9 @@ function initPedidoEntregaControls() {
     setPedidoModeUI(e.target.checked);
   });
 
-  $('btnOpenDeliveryMap').addEventListener('click', openDeliveryMapModal);
-  $('btnCloseMapModal').addEventListener('click', closeDeliveryMapModal);
-  $('btnFinishMapRoute').addEventListener('click', closeDeliveryMapModal);
+  $('btnOpenDeliveryMap').addEventListener('click', () => openDeliveryMapModal('registrar'));
+  $('btnCloseMapModal').addEventListener('click', () => closeDeliveryMapModal(false));
+  $('btnFinishMapRoute').addEventListener('click', () => closeDeliveryMapModal(true));
   $('btnMapFormulaInfo').addEventListener('click', () => {
     $('mapFormulaPopover').classList.toggle('hidden');
   });
@@ -3752,21 +3865,30 @@ function getStockStatus(ing) {
   return { cls: 'ok', label: `${stock} ${ing.unidad_base || 'g'}` };
 }
 
-async function adjustIngredienteStock(ingId, nextValOrDelta, isDelta = false) {
-  const ing = state.ingredientes.find((i) => String(i.id) === String(ingId));
-  if (!ing) return;
-  const cur = Number(ing.stock_actual || 0);
+function findInventoryItem(itemId) {
+  const ing = state.ingredientes.find((i) => String(i.id) === String(itemId));
+  if (ing) return { item: ing, isProduct: false };
+  const prod = state.productos.find((p) => String(p.id) === String(itemId));
+  if (prod) return { item: prod, isProduct: true };
+  return null;
+}
+
+async function adjustIngredienteStock(itemId, nextValOrDelta, isDelta = false) {
+  const found = findInventoryItem(itemId);
+  if (!found) return;
+  const { item } = found;
+  const cur = Number(item.stock_actual || 0);
   const next = isDelta
     ? Math.max(0, Number((cur + nextValOrDelta).toFixed(2)))
     : Math.max(0, Number((Number(nextValOrDelta) || 0).toFixed(2)));
-  ing.stock_actual = next;
+  item.stock_actual = next;
   if (!state.scriptUrl) saveLocalData();
   renderIngredientes();
   updateTabBadges();
   try {
     await postToSheet({
       action: 'updateIngredienteStock',
-      updates: [{ id: ing.id, stock_actual: next }],
+      updates: [{ id: item.id, stock_actual: next }],
     });
   } catch (err) {
     showToast(err.message || 'No se pudo guardar el inventario.');
@@ -3776,9 +3898,11 @@ async function adjustIngredienteStock(ingId, nextValOrDelta, isDelta = false) {
 function addPurchasedStockLocalAndRemote(updates) {
   if (!updates || !updates.length) return;
   updates.forEach((u) => {
-    const ing = state.ingredientes.find((i) => String(i.id) === String(u.id));
-    if (ing) {
-      ing.stock_actual = Number((Math.max(0, Number(ing.stock_actual || 0) + u.delta)).toFixed(2));
+    const found = findInventoryItem(u.id);
+    if (found) {
+      found.item.stock_actual = Number(
+        Math.max(0, Number(found.item.stock_actual || 0) + u.delta).toFixed(2)
+      );
     }
   });
   if (!state.scriptUrl) saveLocalData();
@@ -3790,14 +3914,41 @@ function renderIngredientes() {
   const cardsEl = $('ingredientesCards');
   if (!tbody || !cardsEl) return;
 
-  const lowList = state.ingredientes.filter(
-    (i) => Number(i.stock_minimo || 0) > 0 && Number(i.stock_actual || 0) <= Number(i.stock_minimo || 0)
+  const sellableProds = state.productos.filter((p) => !isSubrecetaProd(p));
+  const combinedItems = [
+    ...sellableProds.map((p) => ({
+      id: p.id,
+      nombre: p.nombre,
+      categoria: 'Producto disponible',
+      unidad: p.rendimiento_unidad || 'pza',
+      costoPromedio: Number(p.precio_cliente_individual || 0),
+      stock_actual: Number(p.stock_actual || 0),
+      stock_minimo: Number(p.stock_minimo || 0),
+      isProduct: true,
+    })),
+    ...state.ingredientes.map((ing) => {
+      const s = getIngredientStats(ing.id);
+      return {
+        id: ing.id,
+        nombre: ing.nombre,
+        categoria: ing.categoria || 'Ingredientes',
+        unidad: s.unidad,
+        costoPromedio: s.costoPromedio,
+        stock_actual: Number(ing.stock_actual || 0),
+        stock_minimo: Number(ing.stock_minimo || 0),
+        isProduct: false,
+      };
+    }),
+  ];
+
+  const lowList = combinedItems.filter(
+    (i) => i.stock_minimo > 0 && i.stock_actual <= i.stock_minimo
   );
   const banner = $('stockAlertBanner');
   if (banner) {
     banner.classList.toggle('hidden', lowList.length === 0);
     if ($('stockAlertText')) {
-      $('stockAlertText').textContent = `${lowList.length} ingrediente(s): ${lowList
+      $('stockAlertText').textContent = `${lowList.length} elemento(s): ${lowList
         .slice(0, 3)
         .map((i) => i.nombre)
         .join(', ')}${lowList.length > 3 ? '...' : ''}`;
@@ -3807,43 +3958,42 @@ function renderIngredientes() {
   if (lowBtn) lowBtn.classList.toggle('active-view', state.lowStockOnly);
 
   const q = ($('ingredienteSearch')?.value || '').trim().toLowerCase();
-  const list = state.ingredientes.filter((i) => {
-    if (state.lowStockOnly) {
-      const min = Number(i.stock_minimo || 0);
-      if (!(min > 0 && Number(i.stock_actual || 0) <= min)) return false;
+  const list = combinedItems.filter((i) => {
+    if (state.inventoryFilter === 'productos' && !i.isProduct) return false;
+    if (state.inventoryFilter === 'ingredientes' && i.isProduct) return false;
+    if (state.lowStockOnly && !(i.stock_minimo > 0 && i.stock_actual <= i.stock_minimo)) {
+      return false;
     }
     if (!q) return true;
     return `${i.nombre} ${i.categoria}`.toLowerCase().includes(q);
   });
 
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="muted">No hay ingredientes que coincidan.</td></tr>`;
-    cardsEl.innerHTML = `<p class="muted">No hay ingredientes que coincidan.</p>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">No hay elementos en esta vista.</td></tr>`;
+    cardsEl.innerHTML = `<p class="muted">No hay elementos en esta vista.</p>`;
     return;
   }
 
   tbody.innerHTML = list
-    .map((ing) => {
-      const s = getIngredientStats(ing.id);
-      const stock = Number(ing.stock_actual || 0);
-      const step = getStockStep(s.unidad);
-      const st = getStockStatus(ing);
+    .map((item) => {
+      const step = getStockStep(item.unidad);
+      const st = getStockStatus({ stock_actual: item.stock_actual, stock_minimo: item.stock_minimo, unidad_base: item.unidad });
       return `
         <tr>
-          <td><strong>${escapeHtml(ing.nombre)}</strong></td>
-          <td>${escapeHtml(ing.categoria)}</td>
+          <td><strong>${item.isProduct ? '🍰 ' : ''}${escapeHtml(item.nombre)}</strong></td>
+          <td>${escapeHtml(item.categoria)}</td>
           <td>
             <div class="stock-stepper">
-              <button type="button" class="stock-step-btn" data-stock-dec="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Restar">－</button>
-              <input type="number" class="stock-inline-input" data-stock-input="${escapeHtml(ing.id)}" value="${stock}" step="any" min="0" aria-label="Existencia ${escapeHtml(ing.nombre)}" />
-              <span class="muted">${escapeHtml(s.unidad)}</span>
-              <button type="button" class="stock-step-btn" data-stock-inc="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Sumar">＋</button>
+              <button type="button" class="stock-step-btn" data-stock-dec="${escapeHtml(item.id)}" data-step="${step}" aria-label="Restar">－</button>
+              <input type="number" class="stock-inline-input" data-stock-input="${escapeHtml(item.id)}" value="${item.stock_actual}" step="any" min="0" aria-label="Existencia ${escapeHtml(item.nombre)}" />
+              <span class="muted">${escapeHtml(item.unidad)}</span>
+              <button type="button" class="stock-step-btn" data-stock-inc="${escapeHtml(item.id)}" data-step="${step}" aria-label="Sumar">＋</button>
             </div>
           </td>
           <td><span class="stock-pill ${st.cls}">${st.label}</span></td>
-          <td><strong>$${s.costoPromedio.toFixed(4)}</strong></td>
+          <td><strong>${item.isProduct ? formatMoney(item.costoPromedio) : `$${item.costoPromedio.toFixed(4)}`}</strong></td>
           <td>
-            <button type="button" class="btn-outline btn-sm" data-edit-ing="${escapeHtml(ing.id)}">✎ Editar</button>
+            <button type="button" class="btn-outline btn-sm" ${item.isProduct ? `data-edit-prod-inv="${escapeHtml(item.id)}"` : `data-edit-ing="${escapeHtml(item.id)}"`}>✎ Editar</button>
           </td>
         </tr>
       `;
@@ -3851,28 +4001,26 @@ function renderIngredientes() {
     .join('');
 
   cardsEl.innerHTML = list
-    .map((ing) => {
-      const s = getIngredientStats(ing.id);
-      const stock = Number(ing.stock_actual || 0);
-      const step = getStockStep(s.unidad);
-      const st = getStockStatus(ing);
+    .map((item) => {
+      const step = getStockStep(item.unidad);
+      const st = getStockStatus({ stock_actual: item.stock_actual, stock_minimo: item.stock_minimo, unidad_base: item.unidad });
       return `
         <div class="ing-card">
           <div class="ing-card-top">
-            <strong>${escapeHtml(ing.nombre)}</strong>
+            <strong>${item.isProduct ? '🍰 ' : ''}${escapeHtml(item.nombre)}</strong>
             <span class="stock-pill ${st.cls}">${st.label}</span>
           </div>
           <div class="ing-card-meta">
-            <span>${escapeHtml(ing.categoria)} · $${s.costoPromedio.toFixed(4)} / ${escapeHtml(s.unidad)}</span>
-            <button type="button" class="btn-outline btn-sm" data-edit-ing="${escapeHtml(ing.id)}">✎ Editar</button>
+            <span>${escapeHtml(item.categoria)} · ${item.isProduct ? formatMoney(item.costoPromedio) : `$${item.costoPromedio.toFixed(4)} / ${escapeHtml(item.unidad)}`}</span>
+            <button type="button" class="btn-outline btn-sm" ${item.isProduct ? `data-edit-prod-inv="${escapeHtml(item.id)}"` : `data-edit-ing="${escapeHtml(item.id)}"`}>✎ Editar</button>
           </div>
           <div class="stock-stepper" style="margin-top: 8px; justify-content: space-between; width: 100%;">
-            <button type="button" class="stock-step-btn" data-stock-dec="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Restar">－</button>
+            <button type="button" class="stock-step-btn" data-stock-dec="${escapeHtml(item.id)}" data-step="${step}" aria-label="Restar">－</button>
             <div style="display:flex; align-items:center; gap:6px;">
-              <input type="number" class="stock-inline-input" data-stock-input="${escapeHtml(ing.id)}" value="${stock}" step="any" min="0" aria-label="Existencia ${escapeHtml(ing.nombre)}" />
-              <strong>${escapeHtml(s.unidad)}</strong>
+              <input type="number" class="stock-inline-input" data-stock-input="${escapeHtml(item.id)}" value="${item.stock_actual}" step="any" min="0" aria-label="Existencia ${escapeHtml(item.nombre)}" />
+              <strong>${escapeHtml(item.unidad)}</strong>
             </div>
-            <button type="button" class="stock-step-btn" data-stock-inc="${escapeHtml(ing.id)}" data-step="${step}" aria-label="Sumar">＋</button>
+            <button type="button" class="stock-step-btn" data-stock-inc="${escapeHtml(item.id)}" data-step="${step}" aria-label="Sumar">＋</button>
           </div>
         </div>
       `;
@@ -3882,6 +4030,9 @@ function renderIngredientes() {
   [tbody, cardsEl].forEach((container) => {
     container.querySelectorAll('[data-edit-ing]').forEach((el) => {
       el.addEventListener('click', () => openIngredienteModal(el.dataset.editIng));
+    });
+    container.querySelectorAll('[data-edit-prod-inv]').forEach((el) => {
+      el.addEventListener('click', () => openProductModal(el.dataset.editProdInv));
     });
     container.querySelectorAll('[data-stock-dec]').forEach((el) => {
       el.addEventListener('click', () =>
@@ -4451,9 +4602,13 @@ function updateTabBadges() {
     pedBadge.classList.toggle('hidden', pendPed === 0);
   }
 
-  const lowStock = state.ingredientes.filter(
+  const lowIng = state.ingredientes.filter(
     (i) => Number(i.stock_minimo || 0) > 0 && Number(i.stock_actual || 0) <= Number(i.stock_minimo || 0)
   ).length;
+  const lowProd = state.productos.filter(
+    (p) => !isSubrecetaProd(p) && Number(p.stock_minimo || 0) > 0 && Number(p.stock_actual || 0) <= Number(p.stock_minimo || 0)
+  ).length;
+  const lowStock = lowIng + lowProd;
   const stockBadge = $('stockLowBadge');
   if (stockBadge) {
     stockBadge.textContent = lowStock;
@@ -4793,6 +4948,9 @@ function openPedidoModal(pedId = null) {
   $('pedCliente').value = ped ? ped.cliente : '';
   $('pedTelefono').value = ped ? ped.telefono || '' : '';
   $('pedDireccion').value = ped ? ped.direccion || '' : '';
+  if ($('pedLat')) $('pedLat').value = ped ? ped.lat || '' : '';
+  if ($('pedLng')) $('pedLng').value = ped ? ped.lng || '' : '';
+  if ($('pedDeliverySummary')) $('pedDeliverySummary').textContent = '';
   $('pedEnvio').value = ped ? Number(ped.envio_monto || 0) : 0;
   $('pedTotal').value = ped ? Number(ped.total || 0) : 0;
   $('pedAnticipo').value = ped ? Number(ped.anticipo || 0) : 0;
@@ -4826,6 +4984,7 @@ function initPedidosFeature() {
   $('btnAddPedido')?.addEventListener('click', () => openPedidoModal(null));
   $('btnClosePedidoModal')?.addEventListener('click', () => $('pedidoModal').classList.add('hidden'));
   $('btnCancelPedidoModal')?.addEventListener('click', () => $('pedidoModal').classList.add('hidden'));
+  $('btnOpenPedMap')?.addEventListener('click', () => openDeliveryMapModal('pedido'));
 
   $('pedClienteSelect')?.addEventListener('change', (e) => {
     const cli = state.clientes.find((c) => String(c.id) === String(e.target.value));
@@ -4833,6 +4992,19 @@ function initPedidosFeature() {
     $('pedCliente').value = cli.nombre;
     $('pedTelefono').value = cli.telefono || '';
     $('pedDireccion').value = cli.direccion || '';
+    if ($('pedLat')) $('pedLat').value = cli.lat || '';
+    if ($('pedLng')) $('pedLng').value = cli.lng || '';
+    if (cli.lat && cli.lng) {
+      if ($('pedDeliverySummary')) $('pedDeliverySummary').textContent = 'Calculando envío desde tu ubicación...';
+      quickCalculateShippingToClient(cli.lat, cli.lng, ({ costo, km, totalKm, idaVuelta }) => {
+        $('pedEnvio').value = costo.toFixed(2);
+        if ($('pedDeliverySummary')) {
+          $('pedDeliverySummary').textContent = `Envío rápido: ${km.toFixed(1)} km${idaVuelta ? ` (i/v: ${totalKm.toFixed(1)} km)` : ''} → ${formatMoney(costo)}`;
+        }
+        updatePedModalTotals();
+        showToast(`Envío calculado: ${formatMoney(costo)}`);
+      });
+    }
   });
 
   $('btnAddPedModalItem')?.addEventListener('click', () => {
@@ -4872,8 +5044,8 @@ function initPedidosFeature() {
       cliente,
       telefono: $('pedTelefono').value.trim(),
       direccion: $('pedDireccion').value.trim(),
-      lat: '',
-      lng: '',
+      lat: $('pedLat')?.value || '',
+      lng: $('pedLng')?.value || '',
       items_json: JSON.stringify(state.pedModalItems),
       envio_monto: parseFloat($('pedEnvio').value) || 0,
       total: parseFloat($('pedTotal').value) || 0,
@@ -4984,6 +5156,8 @@ function openClienteModal(cliId = null) {
   $('cliTipo').value = cli ? cli.tipo || 'Cliente' : 'Cliente';
   $('cliTelefono').value = cli ? cli.telefono || '' : '';
   $('cliDireccion').value = cli ? cli.direccion || '' : '';
+  if ($('cliLat')) $('cliLat').value = cli ? cli.lat || '' : '';
+  if ($('cliLng')) $('cliLng').value = cli ? cli.lng || '' : '';
   $('cliNotas').value = cli ? cli.notas || '' : '';
   $('btnDeleteCliente')?.classList.toggle('hidden', !cli);
   modal.classList.remove('hidden');
@@ -4993,6 +5167,7 @@ function initClientesFeature() {
   $('btnAddCliente')?.addEventListener('click', () => openClienteModal(null));
   $('btnCloseClienteModal')?.addEventListener('click', () => $('clienteModal').classList.add('hidden'));
   $('btnCancelClienteModal')?.addEventListener('click', () => $('clienteModal').classList.add('hidden'));
+  $('btnOpenCliMap')?.addEventListener('click', () => openDeliveryMapModal('cliente'));
   $('clienteSearch')?.addEventListener('input', renderClientes);
 
   document.querySelectorAll('[data-cli-filter]').forEach((btn) => {
@@ -5033,8 +5208,8 @@ function initClientesFeature() {
       tipo: $('cliTipo').value,
       telefono: $('cliTelefono').value.trim(),
       direccion: $('cliDireccion').value.trim(),
-      lat: '',
-      lng: '',
+      lat: $('cliLat')?.value || '',
+      lng: $('cliLng')?.value || '',
       notas: $('cliNotas').value.trim(),
     };
     try {
@@ -5065,14 +5240,34 @@ function initClientesFeature() {
     renderIngredientes();
   });
 
+  document.querySelectorAll('[data-inv-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-inv-filter]').forEach((b) => b.classList.remove('active-view'));
+      btn.classList.add('active-view');
+      state.inventoryFilter = btn.dataset.invFilter;
+      renderIngredientes();
+    });
+  });
+
   $('pedidoClienteSelect')?.addEventListener('change', (e) => {
     const cli = state.clientes.find((c) => String(c.id) === String(e.target.value));
     if (!cli) return;
     if (cli.direccion) state.delivery.destLabel = cli.direccion;
     if ($('inputNotas') && !$('inputNotas').value) $('inputNotas').value = cli.nombre;
-    if ($('deliveryCostSummary')) {
+    if (cli.lat && cli.lng) {
+      state.delivery.dest = { lat: parseFloat(cli.lat), lng: parseFloat(cli.lng) };
+      if ($('deliveryCostSummary')) $('deliveryCostSummary').textContent = 'Calculando envío desde tu ubicación...';
+      quickCalculateShippingToClient(cli.lat, cli.lng, ({ costo, km, totalKm, idaVuelta }) => {
+        if ($('inputEnvioMonto')) $('inputEnvioMonto').value = costo.toFixed(2);
+        if ($('deliveryCostSummary')) {
+          $('deliveryCostSummary').textContent = `Envío a ${cli.nombre}: ${km.toFixed(1)} km${idaVuelta ? ` (i/v: ${totalKm.toFixed(1)} km)` : ''} → ${formatMoney(costo)}`;
+        }
+        updatePedidoTotalBar();
+        showToast(`Envío calculado: ${formatMoney(costo)}`);
+      });
+    } else if ($('deliveryCostSummary')) {
       $('deliveryCostSummary').textContent = cli.direccion
-        ? `Destino guardado: ${cli.direccion} (puedes ajustar en el mapa)`
+        ? `Destino guardado: ${cli.direccion} (toca Determinar ruta para calcular envío)`
         : `Cliente: ${cli.nombre}`;
     }
   });
