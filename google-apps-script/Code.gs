@@ -33,6 +33,7 @@ function onOpen() {
     .addItem('Actualizar tablas de Costeo', 'refreshCosteoSheet')
     .addItem('Actualizar hoja de Gráficas', 'refreshGraficasSheet')
     .addItem('Renumerar IDs existentes (1, 2, 3...)', 'renumerarIds')
+    .addItem('Limpiar fotos de tickets (> 1 año)', 'limpiarTicketsAntiguos')
     .addToUi();
 }
 
@@ -111,6 +112,7 @@ function setup() {
     'ingrediente_id',
     'cantidad',
     'unidad',
+    'foto_ticket',
   ]);
   ensureMovimientosExtraColumns(movSheet);
 
@@ -215,15 +217,42 @@ function renumerarIds() {
 
 function ensureMovimientosExtraColumns(movSheet) {
   if (!movSheet) return;
-  const extraHeaders = ['no_ticket', 'tienda', 'ingrediente_id', 'cantidad', 'unidad'];
+  const extraHeaders = ['no_ticket', 'tienda', 'ingrediente_id', 'cantidad', 'unidad', 'foto_ticket'];
   const lastCol = movSheet.getLastColumn();
-  if (lastCol < 16) {
-    const range = movSheet.getRange(1, 12, 1, extraHeaders.length);
-    range.setValues([extraHeaders]);
-    range.setBackground('#4D1D20');
-    range.setFontColor('#FFFDF9');
-    range.setFontWeight('bold');
+  if (lastCol < 17) {
+    const startCol = Math.max(12, lastCol + 1);
+    const slice = extraHeaders.slice(startCol - 12);
+    if (slice.length > 0) {
+      const range = movSheet.getRange(1, startCol, 1, slice.length);
+      range.setValues([slice]);
+      range.setBackground('#4D1D20');
+      range.setFontColor('#FFFDF9');
+      range.setFontWeight('bold');
+    }
   }
+}
+
+function getOrCreateTicketsFolder() {
+  const folders = DriveApp.getFoldersByName('Tickets_MALVA');
+  if (folders.hasNext()) return folders.next();
+  return DriveApp.createFolder('Tickets_MALVA');
+}
+
+function limpiarTicketsAntiguos() {
+  const folders = DriveApp.getFoldersByName('Tickets_MALVA');
+  if (!folders.hasNext()) return 0;
+  const folder = folders.next();
+  const cutoff = Date.now() - 365 * 24 * 60 * 60 * 1000;
+  const files = folder.getFiles();
+  let removed = 0;
+  while (files.hasNext()) {
+    const f = files.next();
+    if (f.getDateCreated().getTime() < cutoff) {
+      f.setTrashed(true);
+      removed++;
+    }
+  }
+  return removed;
 }
 
 function ensureIngredientesSheet(ss) {
@@ -877,6 +906,22 @@ function doPost(e) {
     }
     const ss = SpreadsheetApp.getActiveSpreadsheet();
 
+    if (body.action === 'uploadTicketPhotos') {
+      const folder = getOrCreateTicketsFolder();
+      const photos = Array.isArray(body.photos) ? body.photos : [];
+      const urls = [];
+      photos.forEach((p, idx) => {
+        if (!p || !p.base64) return;
+        const bytes = Utilities.base64Decode(p.base64);
+        const blob = Utilities.newBlob(bytes, p.mimeType || 'image/jpeg', p.name || `ticket_${Date.now()}_${idx + 1}.jpg`);
+        const file = folder.createFile(blob);
+        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        urls.push(file.getUrl());
+      });
+      limpiarTicketsAntiguos();
+      return jsonResponse({ ok: true, urls });
+    }
+
     if (body.action === 'addMovimiento') {
       const mov = body.movimiento;
       const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
@@ -898,6 +943,7 @@ function doPost(e) {
         mov.ingrediente_id || '',
         mov.cantidad || 0,
         mov.unidad || '',
+        mov.foto_ticket || '',
       ]);
 
       if (Array.isArray(body.cuotas) && body.cuotas.length > 0) {
@@ -1039,7 +1085,7 @@ function doPost(e) {
       const data = sheet.getDataRange().getValues();
       for (let i = 1; i < data.length; i++) {
         if (String(data[i][0]) === String(mov.id)) {
-          sheet.getRange(i + 1, 1, 1, 16).setValues([
+          sheet.getRange(i + 1, 1, 1, 17).setValues([
             [
               mov.id,
               mov.fecha,
@@ -1057,6 +1103,7 @@ function doPost(e) {
               mov.ingrediente_id || '',
               mov.cantidad || 0,
               mov.unidad || '',
+              mov.foto_ticket || '',
             ],
           ]);
           break;
@@ -1105,7 +1152,7 @@ function doPost(e) {
         updatedMovs.forEach((mov) => {
           const rowNum = rowById[String(mov.id)];
           if (rowNum) {
-            movSheet.getRange(rowNum, 1, 1, 16).setValues([
+            movSheet.getRange(rowNum, 1, 1, 17).setValues([
               [
                 mov.id,
                 mov.fecha,
@@ -1123,6 +1170,7 @@ function doPost(e) {
                 mov.ingrediente_id || '',
                 mov.cantidad || 0,
                 mov.unidad || '',
+                mov.foto_ticket || '',
               ],
             ]);
           }

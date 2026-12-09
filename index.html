@@ -223,16 +223,20 @@
               </div>
 
               <div class="form-grid">
-                <div class="field">
-                  <label for="inputNoTicket">No. de Ticket (opcional)</label>
-                  <input type="text" id="inputNoTicket" list="ticketOptions" placeholder="Ej. 78986, S/N..." autocomplete="off" />
-                  <datalist id="ticketOptions"></datalist>
-                </div>
-                <div class="field">
+                <div class="field field-full">
                   <label for="inputTienda">Tienda / Proveedor (opcional)</label>
                   <input type="text" id="inputTienda" list="tiendaOptions" placeholder="Ej. Sam's Club, Teresita..." autocomplete="off" />
                   <datalist id="tiendaOptions"></datalist>
                 </div>
+              </div>
+
+              <div class="gasto-photos-box" id="gastoPhotosBox">
+                <input type="file" id="inputGastoFotos" accept="image/*" capture="environment" multiple class="hidden" />
+                <div class="gasto-photos-actions">
+                  <button type="button" class="btn-outline btn-sm" id="btnPickGastoFotos">📸 Foto(s) del ticket</button>
+                  <button type="button" class="btn-secondary btn-sm hidden" id="btnScanTicketOcr">🔍 Leer ingredientes (OCR)</button>
+                </div>
+                <div id="gastoFotosPreview" class="photos-preview-strip"></div>
               </div>
 
               <div class="form-grid" id="gastoSimpleRow">
@@ -381,16 +385,20 @@
               </div>
 
               <div class="form-grid">
-                <div class="field">
-                  <label for="inputNoTicket">No. de Ticket (opcional)</label>
-                  <input type="text" id="inputNoTicket" list="ticketOptions" placeholder="Ej. 78986, S/N..." autocomplete="off" />
-                  <datalist id="ticketOptions"></datalist>
-                </div>
-                <div class="field">
+                <div class="field field-full">
                   <label for="inputTienda">Tienda / Proveedor (opcional)</label>
                   <input type="text" id="inputTienda" list="tiendaOptions" placeholder="Ej. Sam's Club, Teresita..." autocomplete="off" />
                   <datalist id="tiendaOptions"></datalist>
                 </div>
+              </div>
+
+              <div class="gasto-photos-box" id="gastoPhotosBox">
+                <input type="file" id="inputGastoFotos" accept="image/*" capture="environment" multiple class="hidden" />
+                <div class="gasto-photos-actions">
+                  <button type="button" class="btn-outline btn-sm" id="btnPickGastoFotos">📸 Foto(s) del ticket</button>
+                  <button type="button" class="btn-secondary btn-sm hidden" id="btnScanTicketOcr">🔍 Leer ingredientes (OCR)</button>
+                </div>
+                <div id="gastoFotosPreview" class="photos-preview-strip"></div>
               </div>
 
               <div class="form-grid" id="gastoSimpleRow">
@@ -862,6 +870,7 @@
         <button type="button" class="btn-icon" id="btnCloseTicketModal" aria-label="Cerrar">✕</button>
       </div>
       <div id="ticketReceiptBody" class="ticket-receipt-body"></div>
+      <div id="ticketPhotosRow" class="ticket-photos-row hidden"></div>
       <div class="modal-actions modal-actions-between">
         <button type="button" class="btn-danger-outline btn-sm" id="btnStartDeleteTicket">🗑 Eliminar ticket</button>
         <div class="modal-actions-right">

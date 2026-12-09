@@ -94,6 +94,7 @@ const state = {
   draftRecipeItems: [],
   pedidoItems: [],
   gastoTicketItems: [],
+  gastoPhotos: [],
   activeTicket: null,
   editTicketDraft: null,
   delivery: {
@@ -554,6 +555,7 @@ function initForm() {
 
   initPedidoEntregaControls();
   initGastoTicketMultiControls();
+  initGastoPhotosControls();
 
   $('inputGastoIngrediente').addEventListener('change', () => {
     const ingId = $('inputGastoIngrediente').value;
@@ -575,15 +577,6 @@ function initForm() {
   ['inputGastoCantidad', 'inputGastoUnidad', 'inputMonto'].forEach((id) => {
     $(id).addEventListener('input', updateGastoUnitPreview);
     $(id).addEventListener('change', updateGastoUnitPreview);
-  });
-
-  $('inputNoTicket').addEventListener('change', () => {
-    const t = $('inputNoTicket').value.trim();
-    if (!t || $('inputTienda').value.trim()) return;
-    const match = state.movimientos.find(
-      (m) => String(m.no_ticket || '').trim() === t && String(m.tienda || '').trim() !== ''
-    );
-    if (match) $('inputTienda').value = match.tienda;
   });
 
   ['inputVentaProducto', 'inputVentaTarifa', 'inputVentaCantidad'].forEach((id) => {
@@ -649,12 +642,6 @@ function initForm() {
     setDeviceResponsable(responsable);
 
     const generarTicketVenta = tipo === 'Venta' && $('toggleVentaTicket')?.checked;
-    const noTicket =
-      tipo === 'Gasto'
-        ? $('inputNoTicket').value.trim()
-        : generarTicketVenta
-          ? nextSequentialId('VTA', state.movimientos, 'no_ticket')
-          : '';
     const tienda =
       tipo === 'Gasto'
         ? $('inputTienda').value.trim()
@@ -663,57 +650,71 @@ function initForm() {
           : generarTicketVenta
             ? 'Venta directa'
             : '';
+    const noTicket =
+      tipo === 'Gasto'
+        ? tienda || state.gastoPhotos.length > 0
+          ? nextSequentialId('TK', state.movimientos, 'no_ticket')
+          : ''
+        : generarTicketVenta
+          ? nextSequentialId('VTA', state.movimientos, 'no_ticket')
+          : '';
     const ingredienteId = tipo === 'Gasto' ? $('inputGastoIngrediente').value : '';
     const rawQty = tipo === 'Gasto' ? parseFloat($('inputGastoCantidad').value) || 0 : 0;
     const rawUnit = tipo === 'Gasto' ? $('inputGastoUnidad').value : '';
     const ingObj = state.ingredientes.find((i) => String(i.id) === String(ingredienteId));
     const normalized = normalizeCantidad(rawQty, rawUnit, ingObj?.unidad_base || '');
 
-    const movId = nextSequentialId('MOV', state.movimientos, 'id');
-    const nuevoMovimiento = {
-      id: movId,
-      fecha,
-      tipo,
-      concepto,
-      categoria,
-      monto_total: Number(montoTotal.toFixed(2)),
-      metodo_pago: metodoPago,
-      meses,
-      responsable,
-      estado,
-      notas,
-      no_ticket: noTicket,
-      tienda,
-      ingrediente_id: ingredienteId,
-      cantidad: normalized.cantidad,
-      unidad: normalized.unidad,
-    };
-
-    const nuevasCuotas = [];
-    if (meses > 1) {
-      const cuotaBase = Math.floor((montoTotal / meses) * 100) / 100;
-      const resto = Number((montoTotal - cuotaBase * meses).toFixed(2));
-      for (let i = 0; i < meses; i++) {
-        const montoCuota = i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase;
-        nuevasCuotas.push({
-          id_cuota: nextSequentialId('CUO', state.pagosMeses, 'id_cuota', i),
-          id_movimiento: movId,
-          tipo,
-          concepto,
-          responsable,
-          numero_cuota: `${i + 1} de ${meses}`,
-          fecha_cobro: addMonthsISO(fecha, i),
-          monto_cuota: montoCuota,
-          pagada: i === 0 && estado === 'Pagado',
-        });
-      }
-    }
-
     const btn = $('btnSubmitMovimiento');
     btn.disabled = true;
-    btn.textContent = 'Guardando...';
+    btn.textContent = state.gastoPhotos.length > 0 && tipo === 'Gasto' ? 'Subiendo foto(s)...' : 'Guardando...';
 
+    let fotoTicket = '';
     try {
+      if (tipo === 'Gasto' && state.gastoPhotos.length > 0) {
+        fotoTicket = await uploadSelectedGastoPhotos();
+      }
+
+      const movId = nextSequentialId('MOV', state.movimientos, 'id');
+      const nuevoMovimiento = {
+        id: movId,
+        fecha,
+        tipo,
+        concepto,
+        categoria,
+        monto_total: Number(montoTotal.toFixed(2)),
+        metodo_pago: metodoPago,
+        meses,
+        responsable,
+        estado,
+        notas,
+        no_ticket: noTicket,
+        tienda,
+        ingrediente_id: ingredienteId,
+        cantidad: normalized.cantidad,
+        unidad: normalized.unidad,
+        foto_ticket: fotoTicket,
+      };
+
+      const nuevasCuotas = [];
+      if (meses > 1) {
+        const cuotaBase = Math.floor((montoTotal / meses) * 100) / 100;
+        const resto = Number((montoTotal - cuotaBase * meses).toFixed(2));
+        for (let i = 0; i < meses; i++) {
+          const montoCuota = i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase;
+          nuevasCuotas.push({
+            id_cuota: nextSequentialId('CUO', state.pagosMeses, 'id_cuota', i),
+            id_movimiento: movId,
+            tipo,
+            concepto,
+            responsable,
+            numero_cuota: `${i + 1} de ${meses}`,
+            fecha_cobro: addMonthsISO(fecha, i),
+            monto_cuota: montoCuota,
+            pagada: i === 0 && estado === 'Pagado',
+          });
+        }
+      }
+
       await postToSheet({
         action: 'addMovimiento',
         movimiento: nuevoMovimiento,
@@ -722,6 +723,10 @@ function initForm() {
 
       state.movimientos.unshift(nuevoMovimiento);
       state.pagosMeses.push(...nuevasCuotas);
+      if (tipo === 'Gasto') {
+        state.gastoPhotos = [];
+        renderGastoPhotosPreview();
+      }
       if (!state.scriptUrl) saveLocalData();
 
       $('movimientoForm').reset();
@@ -1028,11 +1033,19 @@ function getTicketsGrouped(period = 'todos', tipoFilter = 'todos') {
         articulos: 0,
         total: 0,
         items: [],
+        photos: [],
       };
     }
     map[key].articulos += 1;
     map[key].total += Number(m.monto_total) || 0;
     map[key].items.push(m);
+    String(m.foto_ticket || '')
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean)
+      .forEach((u) => {
+        if (!map[key].photos.includes(u)) map[key].photos.push(u);
+      });
   });
   return Object.values(map).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 }
@@ -1086,6 +1099,22 @@ function openTicketModal(ticketKey) {
       <span>${formatMoney(t.total)}</span>
     </div>
   `;
+
+  const photosRow = $('ticketPhotosRow');
+  if (photosRow) {
+    if (t.photos && t.photos.length > 0) {
+      photosRow.classList.remove('hidden');
+      photosRow.innerHTML = t.photos
+        .map(
+          (url, idx) =>
+            `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="btn-outline btn-sm">🖼 Ver foto ${idx + 1}</a>`
+        )
+        .join('');
+    } else {
+      photosRow.classList.add('hidden');
+      photosRow.innerHTML = '';
+    }
+  }
 
   $('ticketModal').classList.remove('hidden');
 }
@@ -2123,7 +2152,7 @@ function renderTicketsSummary() {
       return `
       <tr class="clickable-row" data-ticket-key="${escapeHtml(r.key)}" title="Clic para ver ticket">
         <td><span class="badge ${badgeCls}">${escapeHtml(r.tipo)}</span></td>
-        <td><strong>${escapeHtml(r.ticket)}</strong></td>
+        <td><strong>${escapeHtml(r.ticket)}</strong>${r.photos?.length ? ' 📸' : ''}</td>
         <td>${escapeHtml(r.tienda)}</td>
         <td>${escapeHtml(r.fecha)}</td>
         <td>${r.articulos}</td>
@@ -2141,7 +2170,7 @@ function renderTicketsSummary() {
         return `
         <button type="button" class="ing-card" data-ticket-key="${escapeHtml(r.key)}">
           <div class="ing-card-top">
-            <span><span class="badge ${badgeCls}">${escapeHtml(r.tipo)}</span> <strong>#${escapeHtml(r.ticket)}</strong></span>
+            <span><span class="badge ${badgeCls}">${escapeHtml(r.tipo)}</span> <strong>#${escapeHtml(r.ticket)}</strong>${r.photos?.length ? ' 📸' : ''}</span>
             <strong>${formatMoney(r.total)}</strong>
           </div>
           <div class="ing-card-meta">
@@ -3261,63 +3290,67 @@ async function submitGastoTicketMulti({ fecha, metodoPago, meses, responsable, e
   }
 
   setDeviceResponsable(responsable);
-  const noTicket = $('inputNoTicket').value.trim() || 'S/N';
+  const noTicket = nextSequentialId('TK', state.movimientos, 'no_ticket');
   const tienda = $('inputTienda').value.trim();
   const movs = [];
   const cuotas = [];
 
-  state.gastoTicketItems.forEach((item) => {
-    const movId = nextSequentialId('MOV', [...state.movimientos, ...movs], 'id');
-    movs.push({
-      id: movId,
-      fecha,
-      tipo: 'Gasto',
-      concepto: item.concepto,
-      categoria: item.categoria,
-      monto_total: item.monto_total,
-      metodo_pago: metodoPago,
-      meses,
-      responsable,
-      estado,
-      notas,
-      no_ticket: noTicket,
-      tienda,
-      ingrediente_id: item.ingrediente_id,
-      cantidad: item.cantidad,
-      unidad: item.unidad,
-    });
-
-    if (meses > 1) {
-      const cuotaBase = Math.floor((item.monto_total / meses) * 100) / 100;
-      const resto = Number((item.monto_total - cuotaBase * meses).toFixed(2));
-      for (let i = 0; i < meses; i++) {
-        cuotas.push({
-          id_cuota: nextSequentialId('CUO', [...state.pagosMeses, ...cuotas], 'id_cuota'),
-          id_movimiento: movId,
-          tipo: 'Gasto',
-          concepto: item.concepto,
-          responsable,
-          numero_cuota: `${i + 1} de ${meses}`,
-          fecha_cobro: addMonthsISO(fecha, i),
-          monto_cuota: i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase,
-          pagada: i === 0 && estado === 'Pagado',
-        });
-      }
-    }
-  });
-
   const btn = $('btnSubmitMovimiento');
   btn.disabled = true;
-  btn.textContent = 'Guardando ticket...';
+  btn.textContent = state.gastoPhotos.length > 0 ? 'Subiendo foto(s)...' : 'Guardando ticket...';
 
   try {
+    const fotoTicket = state.gastoPhotos.length > 0 ? await uploadSelectedGastoPhotos() : '';
+
+    state.gastoTicketItems.forEach((item) => {
+      const movId = nextSequentialId('MOV', [...state.movimientos, ...movs], 'id');
+      movs.push({
+        id: movId,
+        fecha,
+        tipo: 'Gasto',
+        concepto: item.concepto,
+        categoria: item.categoria,
+        monto_total: item.monto_total,
+        metodo_pago: metodoPago,
+        meses,
+        responsable,
+        estado,
+        notas,
+        no_ticket: noTicket,
+        tienda,
+        ingrediente_id: item.ingrediente_id,
+        cantidad: item.cantidad,
+        unidad: item.unidad,
+        foto_ticket: fotoTicket,
+      });
+
+      if (meses > 1) {
+        const cuotaBase = Math.floor((item.monto_total / meses) * 100) / 100;
+        const resto = Number((item.monto_total - cuotaBase * meses).toFixed(2));
+        for (let i = 0; i < meses; i++) {
+          cuotas.push({
+            id_cuota: nextSequentialId('CUO', [...state.pagosMeses, ...cuotas], 'id_cuota'),
+            id_movimiento: movId,
+            tipo: 'Gasto',
+            concepto: item.concepto,
+            responsable,
+            numero_cuota: `${i + 1} de ${meses}`,
+            fecha_cobro: addMonthsISO(fecha, i),
+            monto_cuota: i === 0 ? Number((cuotaBase + resto).toFixed(2)) : cuotaBase,
+            pagada: i === 0 && estado === 'Pagado',
+          });
+        }
+      }
+    });
+
     await postToSheet({ action: 'addMovimientosBatch', movimientos: movs, cuotas });
     state.movimientos.unshift(...movs.reverse());
     state.pagosMeses.push(...cuotas);
+    state.gastoPhotos = [];
+    renderGastoPhotosPreview();
     if (!state.scriptUrl) saveLocalData();
 
     state.gastoTicketItems = [];
-    $('inputNoTicket').value = '';
     $('inputTienda').value = '';
     $('inputNotas').value = '';
     $('toggleMeses').checked = false;
@@ -3330,6 +3363,193 @@ async function submitGastoTicketMulti({ fecha, metodoPago, meses, responsable, e
   } finally {
     btn.disabled = false;
     btn.textContent = 'Guardar movimiento';
+  }
+}
+
+// ---------- Fotos del Ticket (Compresión, Subida y OCR) ----------
+function compressImageToJpeg(file, maxWidth = 1000, quality = 0.75) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Imagen no válida'));
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve({
+          name: `${file.name.replace(/\.[^.]+$/, '')}.jpg`,
+          mimeType: 'image/jpeg',
+          base64: dataUrl.split(',')[1],
+          dataUrl,
+        });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function initGastoPhotosControls() {
+  $('btnPickGastoFotos').addEventListener('click', () => $('inputGastoFotos').click());
+  $('inputGastoFotos').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    for (const f of files) {
+      try {
+        const compressed = await compressImageToJpeg(f);
+        state.gastoPhotos.push(compressed);
+      } catch {
+        showToast(`No se pudo procesar ${f.name}`);
+      }
+    }
+    e.target.value = '';
+    renderGastoPhotosPreview();
+  });
+  $('btnScanTicketOcr').addEventListener('click', runTicketOcrOnPhotos);
+}
+
+function renderGastoPhotosPreview() {
+  const preview = $('gastoFotosPreview');
+  const ocrBtn = $('btnScanTicketOcr');
+  if (!preview) return;
+
+  if (ocrBtn) ocrBtn.classList.toggle('hidden', state.gastoPhotos.length === 0);
+  preview.innerHTML = state.gastoPhotos
+    .map(
+      (p, idx) => `
+      <div class="photo-thumb-wrap">
+        <img src="${p.dataUrl}" alt="Foto ticket ${idx + 1}" />
+        <button type="button" data-remove-photo="${idx}" aria-label="Quitar foto">✕</button>
+      </div>
+    `
+    )
+    .join('');
+
+  preview.querySelectorAll('[data-remove-photo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.gastoPhotos.splice(Number(btn.dataset.removePhoto), 1);
+      renderGastoPhotosPreview();
+    });
+  });
+}
+
+async function uploadSelectedGastoPhotos() {
+  if (!state.gastoPhotos.length) return '';
+  if (!state.scriptUrl) {
+    return state.gastoPhotos.map((p) => p.dataUrl).join(', ');
+  }
+  const res = await postToSheet({
+    action: 'uploadTicketPhotos',
+    photos: state.gastoPhotos.map((p) => ({
+      name: p.name,
+      mimeType: p.mimeType,
+      base64: p.base64,
+    })),
+  });
+  return (res.urls || []).join(', ');
+}
+
+function loadTesseractScript() {
+  if (window.Tesseract) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('No se pudo cargar el lector OCR'));
+    document.head.appendChild(s);
+  });
+}
+
+async function runTicketOcrOnPhotos() {
+  if (!state.gastoPhotos.length) return;
+  const btn = $('btnScanTicketOcr');
+  btn.disabled = true;
+  btn.textContent = 'Leyendo ticket...';
+
+  try {
+    await loadTesseractScript();
+    let fullText = '';
+    for (const p of state.gastoPhotos) {
+      const res = await window.Tesseract.recognize(p.dataUrl, 'spa');
+      fullText += `\n${res?.data?.text || ''}`;
+    }
+
+    const lines = fullText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    // Detectar tienda conocida si el campo está vacío
+    if (!$('inputTienda').value.trim()) {
+      const normFull = normalizeExactName(fullText);
+      const knownStores = Array.from($('tiendaOptions')?.options || []).map((o) => o.value);
+      const matchedStore = knownStores.find((st) => normFull.includes(normalizeExactName(st)));
+      if (matchedStore) $('inputTienda').value = matchedStore;
+    }
+
+    // Buscar líneas que coincidan con ingredientes de la base de datos y tengan precio
+    const detected = [];
+    lines.forEach((line) => {
+      const normLine = normalizeExactName(line);
+      const ing = state.ingredientes.find((i) => {
+        const normIng = normalizeExactName(i.nombre);
+        return normIng.length >= 4 && normLine.includes(normIng);
+      });
+      if (!ing) return;
+      const priceMatches = line.match(/(\d+[.,]\d{2})/g);
+      const price = priceMatches
+        ? parseFloat(priceMatches[priceMatches.length - 1].replace(',', '.'))
+        : 0;
+      if (price > 0) {
+        detected.push({ ing, price });
+      }
+    });
+
+    if (!detected.length) {
+      showToast('No se detectaron ingredientes conocidos en la foto.');
+      return;
+    }
+
+    if (detected.length === 1 && !$('toggleGastoTicketMulti').checked) {
+      const { ing, price } = detected[0];
+      $('inputGastoIngrediente').value = ing.id;
+      $('inputGastoUnidad').value = ing.unidad_base || 'g';
+      $('inputConcepto').value = ing.nombre;
+      $('inputMonto').value = price.toFixed(2);
+      updateGastoUnitPreview();
+      showToast(`Detectado: ${ing.nombre} (${formatMoney(price)}). Verifica la cantidad.`);
+      return;
+    }
+
+    if (!$('toggleGastoTicketMulti').checked) {
+      $('toggleGastoTicketMulti').checked = true;
+      setGastoMultiUI(true);
+    }
+    detected.forEach(({ ing, price }) => {
+      state.gastoTicketItems.push({
+        concepto: ing.nombre,
+        categoria: ing.categoria || 'Ingredientes',
+        ingrediente_id: ing.id,
+        cantidad: 0,
+        unidad: ing.unidad_base || 'g',
+        monto_total: Number(price.toFixed(2)),
+      });
+    });
+    renderGastoTicketItems();
+    showToast(`Se detectaron ${detected.length} ingrediente(s). Revisa cantidades antes de guardar.`);
+  } catch (err) {
+    showToast(err.message || 'No se pudo leer la imagen.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔍 Leer ingredientes (OCR)';
   }
 }
 
