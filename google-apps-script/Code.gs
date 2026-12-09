@@ -232,24 +232,44 @@ function ensureMovimientosExtraColumns(movSheet) {
   }
 }
 
-function getOrCreateTicketsFolder() {
-  const folders = DriveApp.getFoldersByName('Tickets_MALVA');
+function getOrCreateSubfolder(parent, name) {
+  const folders = parent.getFoldersByName(name);
   if (folders.hasNext()) return folders.next();
-  return DriveApp.createFolder('Tickets_MALVA');
+  return parent.createFolder(name);
+}
+
+function getOrCreateTicketsMonthFolder(fecha) {
+  const root = DriveApp.getRootFolder();
+  const malvaFolder = getOrCreateSubfolder(root, 'Malva');
+  const ticketsFolder = getOrCreateSubfolder(malvaFolder, 'Tickets');
+  const ym = String(fecha || '').slice(0, 7) || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
+  return getOrCreateSubfolder(ticketsFolder, ym);
 }
 
 function limpiarTicketsAntiguos() {
-  const folders = DriveApp.getFoldersByName('Tickets_MALVA');
-  if (!folders.hasNext()) return 0;
-  const folder = folders.next();
+  const root = DriveApp.getRootFolder();
+  const malvaFolders = root.getFoldersByName('Malva');
+  if (!malvaFolders.hasNext()) return 0;
+  const ticketsFolders = malvaFolders.next().getFoldersByName('Tickets');
+  if (!ticketsFolders.hasNext()) return 0;
+
+  const ticketsRoot = ticketsFolders.next();
   const cutoff = Date.now() - 365 * 24 * 60 * 60 * 1000;
-  const files = folder.getFiles();
   let removed = 0;
-  while (files.hasNext()) {
-    const f = files.next();
-    if (f.getDateCreated().getTime() < cutoff) {
-      f.setTrashed(true);
-      removed++;
+
+  const monthFolders = ticketsRoot.getFolders();
+  while (monthFolders.hasNext()) {
+    const mf = monthFolders.next();
+    const files = mf.getFiles();
+    while (files.hasNext()) {
+      const f = files.next();
+      if (f.getDateCreated().getTime() < cutoff) {
+        f.setTrashed(true);
+        removed++;
+      }
+    }
+    if (!mf.getFiles().hasNext() && !mf.getFolders().hasNext()) {
+      mf.setTrashed(true);
     }
   }
   return removed;
@@ -907,13 +927,15 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
 
     if (body.action === 'uploadTicketPhotos') {
-      const folder = getOrCreateTicketsFolder();
+      const folder = getOrCreateTicketsMonthFolder(body.fecha);
+      const ticketId = String(body.ticketId || 'TK').trim();
       const photos = Array.isArray(body.photos) ? body.photos : [];
       const urls = [];
       photos.forEach((p, idx) => {
         if (!p || !p.base64) return;
+        const fileName = `${ticketId}_${idx + 1}.jpg`;
         const bytes = Utilities.base64Decode(p.base64);
-        const blob = Utilities.newBlob(bytes, p.mimeType || 'image/jpeg', p.name || `ticket_${Date.now()}_${idx + 1}.jpg`);
+        const blob = Utilities.newBlob(bytes, p.mimeType || 'image/jpeg', fileName);
         const file = folder.createFile(blob);
         file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
         urls.push(file.getUrl());

@@ -671,7 +671,7 @@ function initForm() {
     let fotoTicket = '';
     try {
       if (tipo === 'Gasto' && state.gastoPhotos.length > 0) {
-        fotoTicket = await uploadSelectedGastoPhotos();
+        fotoTicket = await uploadSelectedGastoPhotos(noTicket, fecha);
       }
 
       const movId = nextSequentialId('MOV', state.movimientos, 'id');
@@ -3300,7 +3300,7 @@ async function submitGastoTicketMulti({ fecha, metodoPago, meses, responsable, e
   btn.textContent = state.gastoPhotos.length > 0 ? 'Subiendo foto(s)...' : 'Guardando ticket...';
 
   try {
-    const fotoTicket = state.gastoPhotos.length > 0 ? await uploadSelectedGastoPhotos() : '';
+    const fotoTicket = state.gastoPhotos.length > 0 ? await uploadSelectedGastoPhotos(noTicket, fecha) : '';
 
     state.gastoTicketItems.forEach((item) => {
       const movId = nextSequentialId('MOV', [...state.movimientos, ...movs], 'id');
@@ -3441,13 +3441,15 @@ function renderGastoPhotosPreview() {
   });
 }
 
-async function uploadSelectedGastoPhotos() {
+async function uploadSelectedGastoPhotos(ticketId = 'TK', fecha = todayISO()) {
   if (!state.gastoPhotos.length) return '';
   if (!state.scriptUrl) {
     return state.gastoPhotos.map((p) => p.dataUrl).join(', ');
   }
   const res = await postToSheet({
     action: 'uploadTicketPhotos',
+    ticketId,
+    fecha,
     photos: state.gastoPhotos.map((p) => ({
       name: p.name,
       mimeType: p.mimeType,
