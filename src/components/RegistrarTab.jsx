@@ -11,6 +11,7 @@ import {
 import { compressImageToJpeg } from '../utils/imageCompress.js';
 import { readRegistrarDraft, writeRegistrarDraft } from '../utils/saveQueue.js';
 import { STORAGE_KEYS } from '../utils/constants.js';
+import TiendaSelect from './TiendaSelect.jsx';
 
 function loadTesseractScript() {
   if (window.Tesseract) return Promise.resolve();
@@ -97,12 +98,19 @@ export default function RegistrarTab({
   );
 
   const knownStores = useMemo(() => {
-    const s = new Set();
-    (movimientos || []).forEach((m) => {
-      if (m.tienda) s.add(String(m.tienda).trim());
+    const map = new Map();
+    const addStore = (raw) => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    };
+    (movimientos || []).forEach((m) => addStore(m.tienda));
+    (clientes || []).forEach((c) => {
+      if (c.tipo === 'Tienda / Muestra' || c.tipo === 'Ambos') addStore(c.nombre);
     });
-    return Array.from(s).sort();
-  }, [movimientos]);
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [movimientos, clientes]);
 
   const muestraSpots = useMemo(() => {
     return (clientes || [])
@@ -528,18 +536,12 @@ export default function RegistrarTab({
                 </div>
                 <div className="field field-full">
                   <label>Tienda / Empresa / Restaurante (opcional)</label>
-                  <input
-                    type="text"
-                    list="clientesMuestraOptions"
+                  <TiendaSelect
                     value={mermaTienda}
-                    onChange={(e) => setMermaTienda(e.target.value)}
+                    onChange={setMermaTienda}
+                    options={muestraSpots.length ? muestraSpots : knownStores}
                     placeholder="Ej. Café Central, Restaurante..."
                   />
-                  <datalist id="clientesMuestraOptions">
-                    {muestraSpots.map((s) => (
-                      <option key={s} value={s} />
-                    ))}
-                  </datalist>
                 </div>
               </div>
             </div>
@@ -776,18 +778,12 @@ export default function RegistrarTab({
               <div className="form-grid">
                 <div className="field field-full">
                   <label>Tienda / Proveedor (opcional)</label>
-                  <input
-                    type="text"
-                    list="tiendaOptions"
+                  <TiendaSelect
                     value={tienda}
-                    onChange={(e) => setTienda(e.target.value)}
+                    onChange={setTienda}
+                    options={knownStores}
                     placeholder="Ej. Sam's Club, Teresita..."
                   />
-                  <datalist id="tiendaOptions">
-                    {knownStores.map((st) => (
-                      <option key={st} value={st} />
-                    ))}
-                  </datalist>
                 </div>
               </div>
 
