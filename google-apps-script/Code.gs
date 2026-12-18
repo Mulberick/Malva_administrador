@@ -980,12 +980,230 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  const lock = LockService.getScriptLock();
+  let acquired = false;
   try {
     const body = JSON.parse(e.postData.contents || '{}');
     if (!isAuthorized(body.pin)) {
       return jsonResponse({ ok: false, authError: true, error: 'PIN incorrecto o no autorizado' });
     }
+
+    acquired = lock.tryLock(15000);
+    if (!acquired) {
+      return jsonResponse({ ok: false, error: 'Servidor ocupado. Intenta de nuevo en unos segundos.' });
+    }
+
+    // Anti-duplicados por clientTxId con CacheService (10 minutos)
+    const cache = CacheService.getScriptCache();
+    const txId = body.clientTxId ? String(body.clientTxId).trim() : '';
+    if (txId && cache.get(`tx_${txId}`)) {
+      return jsonResponse({ ok: true, duplicate: true, clientTxId: txId });
+    }
+    const markTxDone = (id) => {
+      if (id) cache.put(`tx_${id}`, '1', 600);
+    };
+
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    // Procesamiento en lote desde la cola de guardado offline/optimista
+    if (body.action === 'importBatch') {
+      const items = Array.isArray(body.items) ? body.items : [];
+      const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+      ensureMovimientosExtraColumns(movSheet);
+      const cuotasSheet = ss.getSheetByName(SHEETS.PAGOS_MESES);
+      const bulkMovRows = [];
+      const bulkCuotaRows = [];
+      const results = [];
+
+      items.forEach((entry) => {
+        const entryTx = entry && entry.clientTxId ? String(entry.clientTxId).trim() : '';
+        if (entryTx && cache.get(`tx_${entryTx}`)) {
+          results.push({ clientTxId: entryTx, ok: true, duplicate: true });
+          return;
+        }
+        const p = (entry && entry.payload) || {};
+        if (p.action === 'addMovimiento' && p.movimiento) {
+          const m = p.movimiento;
+          const id = m.id || nextSeqId(movSheet, 'MOV');
+          bulkMovRows.push([
+            id,
+            m.fecha,
+            m.tipo,
+            m.concepto,
+            m.categoria,
+            m.monto_total,
+            m.metodo_pago,
+            m.meses,
+            m.responsable,
+            m.estado,
+            m.notas || '',
+            m.no_ticket || '',
+            m.tienda || '',
+            m.ingrediente_id || '',
+            m.cantidad || '',
+            m.unidad || '',
+            m.foto_ticket || '',
+          ]);
+          if (Array.isArray(p.cuotas)) {
+            p.cuotas.forEach((c) => {
+              bulkCuotaRows.push([
+                c.id_cuota,
+                id,
+                c.tipo,
+                c.concepto,
+                c.responsable,
+                c.numero_cuota,
+                c.fecha_cobro,
+                c.monto_cuota,
+                c.pagada ? 'Sí' : 'No',
+              ]);
+            });
+          }
+          markTxDone(entryTx);
+          results.push({ clientTxId: entryTx, ok: true, id: id });
+        } else if (p.action === 'addMovimientosBatch' && Array.isArray(p.movimientos)) {
+          p.movimientos.forEach((m) => {
+            bulkMovRows.push([
+              m.id,
+              m.fecha,
+              m.tipo,
+              m.concepto,
+              m.categoria,
+              m.monto_total,
+              m.metodo_pago,
+              m.meses,
+              m.responsable,
+              m.estado,
+              m.notas || '',
+              m.no_ticket || '',
+              m.tienda || '',
+              m.ingrediente_id || '',
+              m.cantidad || '',
+              m.unidad || '',
+              m.foto_ticket || '',
+            ]);
+          });
+          if (Array.isArray(p.cuotas)) {
+            p.cuotas.forEach((c) => {
+              bulkCuotaRows.push([
+                c.id_cuota,
+                c.id_movimiento,
+                c.tipo,
+                c.concepto,
+                c.responsable,
+                c.numero_cuota,
+                c.fecha_cobro,
+                c.monto_cuota,
+                c.pagada ? 'Sí' : 'No',
+              ]);
+            });
+          }
+          markTxDone(entryTx);
+          results.push({ clientTxId: entryTx, ok: true });
+        } else if (p.action === 'addPedido' && p.pedido) {
+          const ped = p.pedido;
+          const pedSheet = ensurePedidosSheet(ss);
+          const id = ped.id || nextSeqId(pedSheet, 'PED');
+          pedSheet.appendRow([
+            id,
+            ped.fecha_pedido || '',
+            ped.fecha_entrega || '',
+            ped.hora_entrega || '',
+            ped.cliente || '',
+            ped.telefono || '',
+            ped.direccion || '',
+            ped.lat || '',
+            ped.lng || '',
+            ped.items_json || '[]',
+            Number(ped.envio_monto || 0),
+            Number(ped.total || 0),
+            Number(ped.anticipo || 0),
+            ped.estado || 'Pendiente',
+            ped.notas || '',
+            ped.responsable || '',
+            ped.no_ticket || '',
+          ]);
+          markTxDone(entryTx);
+          results.push({ clientTxId: entryTx, ok: true, id: id });
+        } else if (p.action === 'addCliente' && p.cliente) {
+          const c = p.cliente;
+          const cliSheet = ensureClientesSheet(ss);
+          const id = c.id || nextSeqId(cliSheet, 'CLI');
+          cliSheet.appendRow([
+            id,
+            c.nombre || '',
+            c.tipo || 'Cliente',
+            c.telefono || '',
+            c.direccion || '',
+            c.lat || '',
+            c.lng || '',
+            c.notas || '',
+          ]);
+          markTxDone(entryTx);
+          results.push({ clientTxId: entryTx, ok: true, id: id });
+        } else {
+          markTxDone(entryTx);
+          results.push({ clientTxId: entryTx, ok: true });
+        }
+      });
+
+      // Escritura masiva (setValues) en una sola llamada por hoja
+      if (bulkMovRows.length > 0) {
+        const startRow = movSheet.getLastRow() + 1;
+        movSheet.getRange(startRow, 1, bulkMovRows.length, bulkMovRows[0].length).setValues(bulkMovRows);
+      }
+      if (bulkCuotaRows.length > 0 && cuotasSheet) {
+        const startRowC = cuotasSheet.getLastRow() + 1;
+        cuotasSheet.getRange(startRowC, 1, bulkCuotaRows.length, bulkCuotaRows[0].length).setValues(bulkCuotaRows);
+      }
+
+      markTxDone(txId);
+      return jsonResponse({ ok: true, results: results });
+    }
+
+    // Edición en lote con validación estricta de existencia de ID (nunca crea un registro nuevo)
+    if (body.action === 'batchEdit') {
+      const edits = Array.isArray(body.edits) ? body.edits : [];
+      const movSheet = ss.getSheetByName(SHEETS.MOVIMIENTOS);
+      ensureMovimientosExtraColumns(movSheet);
+      const data = movSheet.getDataRange().getValues();
+      const rowById = {};
+      for (let i = 1; i < data.length; i++) {
+        const rowId = String(data[i][0] || '').trim();
+        if (rowId) rowById[rowId] = i;
+      }
+      let updated = 0;
+      edits.forEach((ed) => {
+        if (!ed || !ed.id || !ed.data) return;
+        const idx = rowById[String(ed.id).trim()];
+        if (idx === undefined) return; // Nunca crear registro nuevo en una edición
+        const m = ed.data;
+        movSheet.getRange(idx + 1, 1, 1, 17).setValues([
+          [
+            data[idx][0],
+            m.fecha !== undefined ? m.fecha : data[idx][1],
+            m.tipo !== undefined ? m.tipo : data[idx][2],
+            m.concepto !== undefined ? m.concepto : data[idx][3],
+            m.categoria !== undefined ? m.categoria : data[idx][4],
+            m.monto_total !== undefined ? m.monto_total : data[idx][5],
+            m.metodo_pago !== undefined ? m.metodo_pago : data[idx][6],
+            m.meses !== undefined ? m.meses : data[idx][7],
+            m.responsable !== undefined ? m.responsable : data[idx][8],
+            m.estado !== undefined ? m.estado : data[idx][9],
+            m.notas !== undefined ? m.notas : data[idx][10],
+            m.no_ticket !== undefined ? m.no_ticket : data[idx][11],
+            m.tienda !== undefined ? m.tienda : data[idx][12],
+            m.ingrediente_id !== undefined ? m.ingrediente_id : data[idx][13],
+            m.cantidad !== undefined ? m.cantidad : data[idx][14],
+            m.unidad !== undefined ? m.unidad : data[idx][15],
+            m.foto_ticket !== undefined ? m.foto_ticket : data[idx][16],
+          ],
+        ]);
+        updated += 1;
+      });
+      markTxDone(txId);
+      return jsonResponse({ ok: true, updated: updated });
+    }
 
     if (body.action === 'uploadTicketPhotos') {
       const folder = getOrCreateTicketsMonthFolder(body.fecha);
@@ -1562,6 +1780,8 @@ function doPost(e) {
     return jsonResponse({ ok: false, error: 'Acción POST no soportada' });
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message });
+  } finally {
+    if (acquired) lock.releaseLock();
   }
 }
 
@@ -1570,24 +1790,52 @@ function readTable(sheetName) {
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet || sheet.getLastRow() <= 1) return [];
 
-  const values = sheet.getDataRange().getValues();
-  const headers = values[0];
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastCol < 1) return [];
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
   const requiresId = String(headers[0] || '').trim().indexOf('id') === 0;
+  const tz = Session.getScriptTimeZone();
 
-  return values
-    .slice(1)
-    .filter((row) => !requiresId || String(row[0] || '').trim() !== '')
-    .map((row) => {
+  // Lectura por bloques (deteniéndose tras 10 filas vacías consecutivas)
+  const chunkSize = 200;
+  const rows = [];
+  let emptyStreak = 0;
+
+  for (let start = 2; start <= lastRow; start += chunkSize) {
+    const numRows = Math.min(chunkSize, lastRow - start + 1);
+    const values = sheet.getRange(start, 1, numRows, lastCol).getValues();
+    let stopEarly = false;
+
+    for (let i = 0; i < values.length; i++) {
+      const row = values[i];
+      const isEmpty = requiresId
+        ? String(row[0] || '').trim() === ''
+        : row.every((c) => String(c || '').trim() === '');
+
+      if (isEmpty) {
+        emptyStreak += 1;
+        if (emptyStreak >= 10) {
+          stopEarly = true;
+          break;
+        }
+        continue;
+      }
+      emptyStreak = 0;
       const obj = {};
       headers.forEach((h, idx) => {
         let val = row[idx];
         if (val instanceof Date) {
-          val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+          val = Utilities.formatDate(val, tz, 'yyyy-MM-dd');
         }
         obj[h] = val;
       });
-      return obj;
-    });
+      rows.push(obj);
+    }
+    if (stopEarly) break;
+  }
+
+  return rows;
 }
 
 function readCatalogos() {

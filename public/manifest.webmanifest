@@ -1,0 +1,26 @@
+{
+  "name": "MALVA — Control de Pérdidas y Ganancias",
+  "short_name": "MALVA",
+  "description": "Control de ventas, gastos, inventario, pedidos y entregas para MALVA.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F6EFE2",
+  "theme_color": "#4D1D20",
+  "lang": "es-MX",
+  "icons": [
+    {
+      "src": "/assets/logo-malva.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/logo-malva.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

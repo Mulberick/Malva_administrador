@@ -1,0 +1,162 @@
+import React, { useState } from 'react';
+import { formatMoney, todayISO } from '../utils/formatters.js';
+
+function getPedidoDueBadge(ped) {
+  if (ped.estado === 'Entregado') return { cls: 'done', label: '✅ Entregado' };
+  const today = todayISO();
+  if (ped.fecha_entrega === today) return { cls: 'today', label: `🔴 HOY ${ped.hora_entrega || ''}` };
+  if (ped.fecha_entrega && ped.fecha_entrega < today) {
+    return { cls: 'today', label: `⚠️ Atrasado (${ped.fecha_entrega})` };
+  }
+  return { cls: 'soon', label: `📅 ${ped.fecha_entrega || 'Sin fecha'} ${ped.hora_entrega || ''}` };
+}
+
+export default function PedidosTab({
+  pedidos,
+  pendingEntityIds,
+  hasPendingQueue,
+  onAddPedido,
+  onEditPedido,
+  onDeletePedido,
+  onDeliverPedido,
+  onShareWhatsApp,
+}) {
+  const [filter, setFilter] = useState('Pendiente');
+
+  const list = (pedidos || [])
+    .filter((p) => (filter === 'todos' ? true : p.estado === filter))
+    .slice()
+    .sort((a, b) => String(a.fecha_entrega || '').localeCompare(String(b.fecha_entrega || '')));
+
+  return (
+    <section id="tab-pedidos" className="tab-panel active">
+      <div className="panel-toolbar">
+        <h2>Pedidos por entregar</h2>
+        <button type="button" className="btn-primary btn-sm" onClick={onAddPedido}>
+          ＋ Nuevo pedido
+        </button>
+      </div>
+
+      <div className="card">
+        <div className="filter-pills-row">
+          {[
+            ['Pendiente', '⏳ Pendientes'],
+            ['Entregado', '✅ Entregados'],
+            ['todos', '📋 Todos'],
+          ].map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              className={`pill-filter ${filter === val ? 'active-view' : ''}`}
+              onClick={() => setFilter(val)}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        <div className="pedidos-cards-grid">
+          {!list.length ? (
+            <p className="muted">No hay pedidos en esta vista.</p>
+          ) : (
+            list.map((p) => {
+              const badge = getPedidoDueBadge(p);
+              const isSyncingItem = pendingEntityIds?.has(String(p.id));
+              let items = [];
+              try {
+                items = JSON.parse(p.items_json || '[]');
+              } catch {
+                items = [];
+              }
+              const total = Number(p.total || 0);
+              const anticipo = Number(p.anticipo || 0);
+              const falta = Math.max(0, total - anticipo);
+              const itemsText = items.length
+                ? items.map((it) => `${it.cantidad}× ${it.nombre}`).join(', ')
+                : p.notas || 'Pedido personalizado';
+
+              return (
+                <div
+                  key={p.id}
+                  className={`pedido-card ${isSyncingItem ? 'is-syncing' : ''}`}
+                >
+                  <div className="pedido-card-top">
+                    <div>
+                      <div className="pedido-card-client">
+                        {p.cliente}{' '}
+                        {isSyncingItem && <span className="sync-chip">↻ Sincronizando</span>}
+                      </div>
+                      {p.telefono && (
+                        <div className="muted small-note">
+                          📞 <a href={`tel:${p.telefono}`}>{p.telefono}</a>
+                        </div>
+                      )}
+                    </div>
+                    <span className={`pedido-due-badge ${badge.cls}`}>{badge.label}</span>
+                  </div>
+                  <div className="small-note">
+                    <strong>Productos:</strong> {itemsText}
+                  </div>
+                  {p.direccion && <div className="small-note">📍 {p.direccion}</div>}
+                  {p.notas && <div className="muted small-note">📝 {p.notas}</div>}
+                  <div className="pedido-money-grid">
+                    <div>
+                      <span>Total</span>
+                      <strong>{formatMoney(total)}</strong>
+                    </div>
+                    <div>
+                      <span>Anticipo</span>
+                      <strong>{formatMoney(anticipo)}</strong>
+                    </div>
+                    <div>
+                      <span>Falta cobrar</span>
+                      <strong style={{ color: falta > 0 ? 'var(--gasto)' : 'var(--venta)' }}>
+                        {formatMoney(falta)}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="pedido-card-actions">
+                    {p.estado !== 'Entregado' && (
+                      <button
+                        type="button"
+                        className="btn-primary btn-sm"
+                        disabled={isSyncingItem}
+                        onClick={() => onDeliverPedido(p)}
+                      >
+                        ✅ Entregado y cobrado
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => onShareWhatsApp(p)}
+                    >
+                      💬 WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline btn-sm"
+                      disabled={isSyncingItem}
+                      onClick={() => onEditPedido(p)}
+                    >
+                      ✎ Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline btn-sm"
+                      disabled={hasPendingQueue || isSyncingItem}
+                      title={hasPendingQueue ? 'Espera a que termine la cola de guardado' : 'Eliminar'}
+                      onClick={() => onDeletePedido(p.id)}
+                    >
+                      🗑
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

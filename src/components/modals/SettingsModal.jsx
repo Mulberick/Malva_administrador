@@ -1,0 +1,164 @@
+import React, { useEffect, useState } from 'react';
+
+export default function SettingsModal({
+  open,
+  scriptUrl,
+  pin,
+  familiares,
+  onClose,
+  onSaveConnection,
+  onUseLocalMode,
+  onAddUser,
+  onRemoveUser,
+}) {
+  const [urlInput, setUrlInput] = useState(scriptUrl || '');
+  const [pinInput, setPinInput] = useState(pin || '');
+  const [newUser, setNewUser] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setUrlInput(scriptUrl || '');
+      setPinInput(pin || '');
+      setNewUser('');
+    }
+  }, [open, scriptUrl, pin]);
+
+  if (!open) return null;
+
+  const handleSave = async () => {
+    setBusy(true);
+    try {
+      await onSaveConnection(urlInput.trim(), pinInput.trim());
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAddUser = () => {
+    const clean = newUser.trim();
+    if (!clean) return;
+    onAddUser(clean);
+    setNewUser('');
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settingsTitle"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="modal-card">
+        <div className="modal-header">
+          <h2 id="settingsTitle">⚙️ Configuración</h2>
+          <button type="button" className="btn-icon" onClick={onClose} aria-label="Cerrar">
+            ✕
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="settings-section">
+            <h3>Conexión con Google Sheets</h3>
+            <p className="muted">
+              Conecta tu hoja compartida de Google o trabaja en <strong>Modo Local</strong> en este navegador.
+            </p>
+
+            <div className="field">
+              <label htmlFor="inputScriptUrl">URL de la Web App de Google Apps Script</label>
+              <input
+                type="url"
+                id="inputScriptUrl"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                placeholder="https://script.google.com/macros/s/.../exec"
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="inputPin">PIN familiar (configurado en Code.gs)</label>
+              <input
+                type="password"
+                id="inputPin"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Ingresa el PIN de acceso"
+                autoComplete="current-password"
+              />
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy}
+                onClick={handleSave}
+              >
+                {busy ? 'Probando...' : 'Guardar y probar conexión'}
+              </button>
+              <button type="button" className="btn-outline" onClick={onUseLocalMode}>
+                Usar Modo Local
+              </button>
+            </div>
+          </div>
+
+          <hr className="settings-divider" />
+
+          <div className="settings-section">
+            <h3>Administración de usuarios</h3>
+            <p className="muted">
+              Agrega o quita integrantes de la familia para los registros y el dashboard.
+            </p>
+
+            <div className="user-add-row">
+              <input
+                type="text"
+                value={newUser}
+                onChange={(e) => setNewUser(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddUser();
+                  }
+                }}
+                placeholder="Nombre del nuevo integrante..."
+              />
+              <button type="button" className="btn-primary btn-sm" onClick={handleAddUser}>
+                ＋ Agregar
+              </button>
+            </div>
+
+            <div className="users-admin-list">
+              {familiares.map((u) => (
+                <div key={u} className="user-chip">
+                  <span>{u}</span>
+                  {familiares.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      aria-label={`Quitar ${u}`}
+                      onClick={() => onRemoveUser(u)}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <details className="setup-guide">
+            <summary>¿Cómo crear tu Google Sheet nueva en 4 pasos?</summary>
+            <ol>
+              <li>Crea una hoja nueva en sheets.new (por ejemplo: <em>Malva - Finanzas</em>).</li>
+              <li>En el menú superior ve a <strong>Extensiones → Apps Script</strong>.</li>
+              <li>Borra el código que aparece y pega el contenido del archivo <code>google-apps-script/Code.gs</code>. Guarda y ejecuta la función <code>setup</code> una vez.</li>
+              <li>Haz clic en <strong>Implementar → Nueva implementación → Aplicación web</strong>, copia la URL generada y pégala arriba.</li>
+            </ol>
+          </details>
+        </div>
+      </div>
+    </div>
+  );
+}
