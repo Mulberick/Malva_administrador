@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.8';
+export const APP_VERSION = '1.9';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.9',
+    date: '2026-12-27',
+    notes: 'Corregido desborde de tarjetas de pedidos en iPhone, fecha corta sin hora (quitando el error 1899-12-30 de Sheets) y rediseño de Editar Pedido con secciones claras y resumen estilo ticket de restaurante.',
+  },
   {
     version: '1.8',
     date: '2026-12-27',

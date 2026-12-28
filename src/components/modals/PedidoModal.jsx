@@ -226,82 +226,85 @@ export default function PedidoModal({
           </button>
         </div>
         <form onSubmit={handleSubmit} noValidate>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="pedFechaEntrega">Fecha de entrega</label>
-              <input
-                type="date"
-                id="pedFechaEntrega"
-                value={fechaEntrega}
-                onChange={(e) => setFechaEntrega(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pedHoraEntrega">Hora aproximada</label>
-              <input
-                type="time"
-                id="pedHoraEntrega"
-                value={horaEntrega}
-                onChange={(e) => setHoraEntrega(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pedClienteSelect">Cliente guardado (opcional)</label>
-              <select
-                id="pedClienteSelect"
-                value={selectedCliId}
-                onChange={(e) => handleSelectCliente(e.target.value)}
-              >
-                <option value="">— Escribir cliente nuevo —</option>
-                {(clientes || []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre} ({c.tipo})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="pedCliente">Nombre del cliente</label>
-              <input
-                type="text"
-                id="pedCliente"
-                value={cliente}
-                onChange={(e) => setCliente(e.target.value)}
-                placeholder="Ej. Sra. Lupita"
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pedTelefono">Teléfono / WhatsApp (opcional)</label>
-              <input
-                type="tel"
-                id="pedTelefono"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                placeholder="Ej. 6671234567"
-              />
-            </div>
-            <div className="field field-full">
-              <label htmlFor="pedDireccion">Dirección de entrega (usa el mapa para calcular envío)</label>
-              <div className="inline-input-btn-row">
+          <div className="ped-section">
+            <h4 className="ped-section-title">1. Entrega y cliente</h4>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="pedFechaEntrega">Fecha de entrega</label>
+                <input
+                  type="date"
+                  id="pedFechaEntrega"
+                  value={fechaEntrega}
+                  onChange={(e) => setFechaEntrega(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="pedHoraEntrega">Hora aproximada</label>
+                <input
+                  type="time"
+                  id="pedHoraEntrega"
+                  value={horaEntrega}
+                  onChange={(e) => setHoraEntrega(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="pedClienteSelect">Cliente guardado (opcional)</label>
+                <select
+                  id="pedClienteSelect"
+                  value={selectedCliId}
+                  onChange={(e) => handleSelectCliente(e.target.value)}
+                >
+                  <option value="">— Escribir cliente nuevo —</option>
+                  {(clientes || []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre} ({c.tipo})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="pedCliente">Nombre del cliente</label>
                 <input
                   type="text"
-                  id="pedDireccion"
-                  value={direccion}
-                  onChange={(e) => setDireccion(e.target.value)}
-                  placeholder="Toca el botón de mapa o escribe dirección..."
+                  id="pedCliente"
+                  value={cliente}
+                  onChange={(e) => setCliente(e.target.value)}
+                  placeholder="Ej. Sra. Lupita"
+                  required
                 />
-                <button type="button" className="btn-secondary btn-sm" onClick={onOpenMap}>
-                  🗺️ Calcular envío
-                </button>
               </div>
-              {deliverySummary && <p className="muted small-note">{deliverySummary}</p>}
+              <div className="field">
+                <label htmlFor="pedTelefono">Teléfono / WhatsApp (opcional)</label>
+                <input
+                  type="tel"
+                  id="pedTelefono"
+                  value={telefono}
+                  onChange={(e) => setTelefono(e.target.value)}
+                  placeholder="Ej. 6671234567"
+                />
+              </div>
+              <div className="field field-full">
+                <label htmlFor="pedDireccion">Dirección de entrega (usa el mapa para calcular envío)</label>
+                <div className="inline-input-btn-row">
+                  <input
+                    type="text"
+                    id="pedDireccion"
+                    value={direccion}
+                    onChange={(e) => setDireccion(e.target.value)}
+                    placeholder="Toca el botón de mapa o escribe dirección..."
+                  />
+                  <button type="button" className="btn-secondary btn-sm" onClick={onOpenMap}>
+                    🗺️ Calcular envío
+                  </button>
+                </div>
+                {deliverySummary && <p className="muted small-note">{deliverySummary}</p>}
+              </div>
             </div>
           </div>
 
-          <div className="pedido-subblock" style={{ marginTop: 10 }}>
-            <h4>Productos del pedido</h4>
+          <div className="ped-section">
+            <h4 className="ped-section-title">2. Agregar productos</h4>
             <div className="pedido-add-row">
               <select value={prodId} onChange={(e) => setProdId(e.target.value)}>
                 {sellable.map((p) => (
@@ -328,75 +331,97 @@ export default function PedidoModal({
                 ＋ Agregar
               </button>
             </div>
-            <div className="recipe-items-list">
-              {items.map((it, idx) => (
-                <div key={`${it.id}-${idx}`} className="recipe-item-row">
-                  <span>
-                    <strong>{it.cantidad}×</strong> {it.nombre} ({formatMoney(it.subtotal)})
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-outline btn-sm"
-                    onClick={() => handleRemoveItem(idx)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
           </div>
 
-          <div className="form-grid" style={{ marginTop: 10 }}>
-            <div className="field">
-              <label htmlFor="pedEnvio">Costo de envío ($)</label>
-              <input
-                type="number"
-                id="pedEnvio"
-                step="0.01"
-                min="0"
-                value={envio}
-                onChange={(e) => {
-                  setEnvio(e.target.value);
-                  recalcWithItems(items, e.target.value);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pedTotal">Total del pedido ($)</label>
-              <input
-                type="number"
-                id="pedTotal"
-                step="0.01"
-                min="0"
-                value={total}
-                onChange={(e) => setTotal(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pedAnticipo">Anticipo recibido ($)</label>
-              <input
-                type="number"
-                id="pedAnticipo"
-                step="0.01"
-                min="0"
-                value={anticipo}
-                onChange={(e) => setAnticipo(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label>Falta por cobrar</label>
-              <div className="cuota-preview">{formatMoney(saldo)}</div>
-            </div>
-            <div className="field field-full">
-              <label htmlFor="pedNotas">Notas (dedicatoria, sabor, detalles...)</label>
-              <input
-                type="text"
-                id="pedNotas"
-                value={notas}
-                onChange={(e) => setNotas(e.target.value)}
-                placeholder="Ej. Letrero Feliz Cumpleaños..."
-              />
+          {/* Ticket de restaurante con los productos ya agregados */}
+          <div className="ped-ticket-box">
+            <div className="ped-ticket-head">🧾 RESUMEN DEL PEDIDO</div>
+            {!items.length ? (
+              <p className="muted small-note" style={{ textAlign: 'center', margin: '8px 0' }}>
+                Aún no has agregado productos.
+              </p>
+            ) : (
+              <div>
+                {items.map((it, idx) => (
+                  <div key={`${it.id}-${idx}`} className="ped-ticket-line">
+                    <span>
+                      <strong>{it.cantidad}×</strong> {it.nombre}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <strong>{formatMoney(it.subtotal)}</strong>
+                      <button
+                        type="button"
+                        className="btn-outline btn-sm"
+                        style={{ minHeight: 30, padding: '2px 8px' }}
+                        onClick={() => handleRemoveItem(idx)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <div className="ped-ticket-subtotal">
+                  <span>Subtotal ({items.reduce((s, i) => s + Number(i.cantidad || 0), 0)} pza)</span>
+                  <span>{formatMoney(items.reduce((s, i) => s + Number(i.subtotal || 0), 0))}</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="ped-section">
+            <h4 className="ped-section-title">3. Totales y pago</h4>
+            <div className="form-grid">
+              <div className="field">
+                <label htmlFor="pedEnvio">Costo de envío ($)</label>
+                <input
+                  type="number"
+                  id="pedEnvio"
+                  step="0.01"
+                  min="0"
+                  value={envio}
+                  onChange={(e) => {
+                    setEnvio(e.target.value);
+                    recalcWithItems(items, e.target.value);
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="pedTotal">Total del pedido ($)</label>
+                <input
+                  type="number"
+                  id="pedTotal"
+                  step="0.01"
+                  min="0"
+                  value={total}
+                  onChange={(e) => setTotal(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="pedAnticipo">Anticipo recibido ($)</label>
+                <input
+                  type="number"
+                  id="pedAnticipo"
+                  step="0.01"
+                  min="0"
+                  value={anticipo}
+                  onChange={(e) => setAnticipo(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Falta por cobrar</label>
+                <div className="cuota-preview">{formatMoney(saldo)}</div>
+              </div>
+              <div className="field field-full">
+                <label htmlFor="pedNotas">Notas (dedicatoria, sabor, detalles...)</label>
+                <input
+                  type="text"
+                  id="pedNotas"
+                  value={notas}
+                  onChange={(e) => setNotas(e.target.value)}
+                  placeholder="Ej. Letrero Feliz Cumpleaños..."
+                />
+              </div>
             </div>
           </div>
 

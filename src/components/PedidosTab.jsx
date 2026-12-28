@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { formatMoney, todayISO } from '../utils/formatters.js';
+import { formatFriendlyDueDate, formatMoney, getDaysUntilISO } from '../utils/formatters.js';
 
 function getPedidoDueBadge(ped) {
   if (ped.estado === 'Entregado') return { cls: 'done', label: '✅ Entregado' };
-  const today = todayISO();
-  if (ped.fecha_entrega === today) return { cls: 'today', label: `🔴 HOY ${ped.hora_entrega || ''}` };
-  if (ped.fecha_entrega && ped.fecha_entrega < today) {
-    return { cls: 'today', label: `⚠️ Atrasado (${ped.fecha_entrega})` };
-  }
-  return { cls: 'soon', label: `📅 ${ped.fecha_entrega || 'Sin fecha'} ${ped.hora_entrega || ''}` };
+  const diff = getDaysUntilISO(ped.fecha_entrega);
+  const label = formatFriendlyDueDate(ped.fecha_entrega);
+  if (diff < 0) return { cls: 'today', label: `⚠️ Atrasado (${label})` };
+  if (diff === 0) return { cls: 'today', label: `🔴 ${label}` };
+  if (diff === 1) return { cls: 'today', label: `🔴 ${label}` };
+  if (diff <= 4) return { cls: 'soon', label: `📅 ${label}` };
+  return { cls: 'done', label: `📅 ${label}` };
 }
 
 export default function PedidosTab({
@@ -143,9 +144,10 @@ export default function PedidosTab({
                     </button>
                     <button
                       type="button"
-                      className="btn-outline btn-sm"
+                      className="btn-danger-solid btn-sm"
                       disabled={hasPendingQueue || isSyncingItem}
                       title={hasPendingQueue ? 'Espera a que termine la cola de guardado' : 'Eliminar'}
+                      aria-label="Eliminar pedido"
                       onClick={() => onDeletePedido(p.id)}
                     >
                       🗑
