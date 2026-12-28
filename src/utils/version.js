@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.10';
+export const APP_VERSION = '1.11';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.11',
+    date: '2026-12-27',
+    notes: 'Ordenamiento en Productos (Alfabético por defecto, Precio mayor/menor y Recetas/Subrecetas) y en Inventario (3 secciones separadas A–Z: Productos, Subrecetas e Ingredientes, además de Stock menor a mayor / mayor a menor).',
+  },
   {
     version: '1.10',
     date: '2026-12-27',

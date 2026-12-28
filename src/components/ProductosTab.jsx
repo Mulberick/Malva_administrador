@@ -10,11 +10,41 @@ export default function ProductosTab({
   onEditProducto,
 }) {
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('alpha');
 
-  const list = (productos || []).filter((p) => {
-    if (!search.trim()) return true;
-    return `${p.nombre} ${p.notas || ''}`.toLowerCase().includes(search.trim().toLowerCase());
-  });
+  const list = (productos || [])
+    .filter((p) => {
+      if (!search.trim()) return true;
+      return `${p.nombre} ${p.notas || ''}`.toLowerCase().includes(search.trim().toLowerCase());
+    })
+    .slice()
+    .sort((a, b) => {
+      const aSub = isSubrecetaProd(a);
+      const bSub = isSubrecetaProd(b);
+      const byName = String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es');
+      const aPrice = Number(a.precio_cliente_individual || 0);
+      const bPrice = Number(b.precio_cliente_individual || 0);
+
+      if (sortBy === 'price-desc') {
+        if (aSub !== bSub) return aSub ? 1 : -1;
+        return bPrice - aPrice || byName;
+      }
+      if (sortBy === 'price-asc') {
+        if (aSub !== bSub) return aSub ? 1 : -1;
+        return aPrice - bPrice || byName;
+      }
+      if (sortBy === 'sub-first') {
+        if (aSub !== bSub) return aSub ? -1 : 1;
+        return byName;
+      }
+      if (sortBy === 'rec-first') {
+        if (aSub !== bSub) return aSub ? 1 : -1;
+        return byName;
+      }
+      // Por defecto: alfabético (subrecetas al final para mantener claridad)
+      if (aSub !== bSub) return aSub ? 1 : -1;
+      return byName;
+    });
 
   return (
     <section id="tab-productos" className="tab-panel active">
@@ -26,13 +56,25 @@ export default function ProductosTab({
       </div>
 
       <div className="card">
-        <div className="products-toolbar">
+        <div className="products-toolbar inventory-toolbar">
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar producto..."
           />
+          <select
+            className="select-compact"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="Ordenar productos"
+          >
+            <option value="alpha">Ordenar: Alfabético (A–Z)</option>
+            <option value="price-desc">Precio: Mayor a menor</option>
+            <option value="price-asc">Precio: Menor a mayor</option>
+            <option value="rec-first">Recetas primero (subrecetas abajo)</option>
+            <option value="sub-first">Subrecetas primero (recetas abajo)</option>
+          </select>
         </div>
 
         <div className="products-grid">
