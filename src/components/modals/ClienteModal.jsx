@@ -93,7 +93,7 @@ export default function ClienteModal({
                 id="cliNombre"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
-                placeholder="Ej. Elisa García"
+                placeholder="Ej. Juan"
                 required
               />
             </div>
@@ -104,7 +104,7 @@ export default function ClienteModal({
                 id="cliAlias"
                 value={alias}
                 onChange={(e) => setAlias(e.target.value)}
-                placeholder="Ej. Elisa Erick"
+                placeholder="Ej. Chayanne"
               />
             </div>
           </div>

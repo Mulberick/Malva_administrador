@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.11';
+export const APP_VERSION = '1.12';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.12',
+    date: '2026-12-28',
+    notes: 'Actualización de ejemplos de nombre y alias en el formulario de cliente (Juan / Chayanne).',
+  },
   {
     version: '1.11',
     date: '2026-12-27',
