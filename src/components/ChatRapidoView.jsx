@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  formatFriendlyDueDate,
   formatMoney,
+  getDaysUntilISO,
   getStockStatus,
   haversineKm,
   isSubrecetaProd,
@@ -35,18 +37,13 @@ function loadChatMessages() {
   ];
 }
 
-function getPedidoTag(fechaEntrega) {
-  const today = todayISO();
-  if (!fechaEntrega) return { cls: 'soon', label: 'Sin fecha' };
-  if (fechaEntrega === today) return { cls: 'today', label: 'HOY' };
-  if (fechaEntrega < today) return { cls: 'today', label: `Atrasado (${fechaEntrega})` };
-  const [y, m, d] = today.split('-').map(Number);
-  const tomorrow = new Date(y, m - 1, d + 1);
-  const tISO = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(
-    tomorrow.getDate()
-  ).padStart(2, '0')}`;
-  if (fechaEntrega === tISO) return { cls: 'soon', label: 'Mañana' };
-  return { cls: 'soon', label: fechaEntrega };
+function getPedidoCardUrgency(fechaEntrega) {
+  const diff = getDaysUntilISO(fechaEntrega);
+  const label = formatFriendlyDueDate(fechaEntrega);
+  if (diff < 0) return { cardCls: 'due-urgent', badgeCls: 'today', label: `Atrasado (${label})` };
+  if (diff <= 1) return { cardCls: 'due-urgent', badgeCls: 'today', label };
+  if (diff <= 4) return { cardCls: 'due-soon', badgeCls: 'soon', label };
+  return { cardCls: 'due-ok', badgeCls: 'done', label };
 }
 
 export default function ChatRapidoView({
@@ -72,6 +69,7 @@ export default function ChatRapidoView({
   const [messages, setMessages] = useState(() => loadChatMessages());
   const [inputText, setInputText] = useState('');
   const [mobilePanel, setMobilePanel] = useState('chat'); // 'chat' | 'pedidos' | 'inventario'
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -124,7 +122,7 @@ export default function ChatRapidoView({
     ];
   }, [productos, ingredientes]);
 
-  const lowCount = inventorySummary.filter((i) => i.min > 0 && i.rawStock <= i.min).length;
+  const lowCount = inventorySummary.filter((i) => i.st.cls === 'out' || i.st.cls === 'low').length;
 
   const computeQuickShipping = async (destLat, destLng) => {
     const dLat = parseFloat(destLat);
@@ -223,7 +221,7 @@ export default function ChatRapidoView({
     }
 
     if (parsed.type === 'faltantes') {
-      const bajos = inventorySummary.filter((i) => i.min > 0 && i.rawStock <= i.min);
+      const bajos = inventorySummary.filter((i) => i.st.cls === 'out' || i.st.cls === 'low');
       setMessages((prev) => [
         ...prev,
         {
@@ -232,7 +230,9 @@ export default function ChatRapidoView({
           sender: 'MALVA Bot',
           time,
           text: bajos.length
-            ? `⚠️ Por acabarse (${bajos.length}):\n${bajos.map((i) => `• ${i.nombre}: ${i.stock}`).join('\n')}`
+            ? `⚠️ Sin stock / por acabarse (${bajos.length}):\n${bajos
+                .map((i) => `• ${i.nombre}: ${i.stock} ${i.st.cls === 'out' ? '🔴' : '⚠️'}`)
+                .join('\n')}`
             : '✅ Todo el inventario está en buen nivel.',
         },
       ]);
@@ -383,7 +383,8 @@ export default function ChatRapidoView({
           <p className="muted small-note">No hay pedidos pendientes.</p>
         ) : (
           pendingPedidos.map((p) => {
-            const tag = getPedidoTag(p.fecha_entrega);
+            const urg = getPedidoCardUrgency(p.fecha_entrega);
+            const isConfirming = confirmDeleteId === p.id;
             let items = [];
             try {
               items = JSON.parse(p.items_json || '[]');
@@ -392,10 +393,10 @@ export default function ChatRapidoView({
               ? items.map((it) => `${it.cantidad}× ${it.nombre}`).join(', ')
               : p.notas || 'Pedido';
             return (
-              <div key={p.id} className="chat-mini-card">
+              <div key={p.id} className={`chat-mini-card ${urg.cardCls}`}>
                 <div className="chat-mini-card-top">
                   <strong>{desc}</strong>
-                  <span className={`pedido-due-badge ${tag.cls}`}>{tag.label}</span>
+                  <span className={`pedido-due-badge ${urg.badgeCls}`}>{urg.label}</span>
                 </div>
                 <div className="muted small-note">
                   👤 {p.cliente} · {formatMoney(p.total)}
@@ -417,7 +418,42 @@ export default function ChatRapidoView({
                   >
                     ✎ Editar
                   </button>
+                  <button
+                    type="button"
+                    className="btn-danger-solid btn-sm"
+                    title="Eliminar pedido"
+                    aria-label="Eliminar pedido"
+                    onClick={() => setConfirmDeleteId(isConfirming ? null : p.id)}
+                  >
+                    🗑
+                  </button>
                 </div>
+                {isConfirming && (
+                  <div className="delete-confirm-box" style={{ marginTop: 6 }}>
+                    <p style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>
+                      <strong>⚠️ Doble verificación:</strong> ¿Eliminar este pedido?
+                    </p>
+                    <div className="delete-confirm-actions">
+                      <button
+                        type="button"
+                        className="btn-outline btn-sm"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-danger-solid btn-sm"
+                        onClick={() => {
+                          onUndoPedidoFromChat?.(p.id);
+                          setConfirmDeleteId(null);
+                        }}
+                      >
+                        Sí, eliminar
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })

@@ -51,14 +51,26 @@ export default function InventarioTab({
     ];
   }, [productos, ingredientes, movimientos]);
 
-  const lowList = combined.filter(
-    (i) => i.stock_minimo > 0 && i.stock_actual <= i.stock_minimo
-  );
+  const lowList = combined.filter((i) => {
+    const st = getStockStatus({
+      stock_actual: i.stock_actual,
+      stock_minimo: i.stock_minimo,
+      unidad_base: i.unidad,
+    });
+    return st.cls === 'out' || st.cls === 'low';
+  });
 
   const list = combined.filter((i) => {
     if (filter === 'productos' && !i.isProduct) return false;
     if (filter === 'ingredientes' && i.isProduct) return false;
-    if (lowOnly && !(i.stock_minimo > 0 && i.stock_actual <= i.stock_minimo)) return false;
+    if (lowOnly) {
+      const st = getStockStatus({
+        stock_actual: i.stock_actual,
+        stock_minimo: i.stock_minimo,
+        unidad_base: i.unidad,
+      });
+      if (st.cls === 'ok') return false;
+    }
     if (!search.trim()) return true;
     return `${i.nombre} ${i.categoria}`.toLowerCase().includes(search.trim().toLowerCase());
   });

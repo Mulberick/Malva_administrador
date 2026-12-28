@@ -2672,6 +2672,44 @@ select:focus {
   gap: 6px;
 }
 
+.chat-mini-card.due-urgent {
+  background: #FCECEC;
+  border-color: #E3A7A7;
+}
+
+.chat-mini-card.due-soon {
+  background: #FEF6E4;
+  border-color: #E7C28D;
+}
+
+.chat-mini-card.due-ok {
+  background: #EAF5EE;
+  border-color: #9FCFB2;
+}
+
+.btn-danger-solid {
+  background: #B32626;
+  color: #FFFFFF;
+  border: 2px solid #8A1B1B;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 #7C1717;
+}
+
+.btn-danger-solid:hover {
+  background: #961E1E;
+}
+
+.btn-danger-solid:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
 .chat-mini-card-top {
   display: flex;
   justify-content: space-between;

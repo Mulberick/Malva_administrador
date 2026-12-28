@@ -122,13 +122,35 @@ export function getStockStep(unidad) {
   return 100;
 }
 
+export function getDefaultMinStock(unidad) {
+  const u = String(unidad || 'g').toLowerCase();
+  if (u === 'g' || u === 'ml') return 1000;
+  if (u === 'kg' || u === 'l') return 1;
+  return 3; // pza u otras unidades contables
+}
+
+export function getEffectiveMinStock(item) {
+  const manual = Number(item?.stock_minimo || 0);
+  if (manual > 0) return manual;
+  return getDefaultMinStock(item?.unidad_base || item?.rendimiento_unidad || item?.unidad || 'g');
+}
+
 export function getStockStatus(item) {
   const stock = Number(item?.stock_actual || 0);
-  const min = Number(item?.stock_minimo || 0);
-  if (stock <= 0 && min > 0) return { cls: 'out', label: '🔴 Agotado' };
-  if (min > 0 && stock <= min) return { cls: 'low', label: '⚠️ Poco' };
-  if (stock > 0) return { cls: 'ok', label: '✅ Bien' };
-  return { cls: 'ok', label: `${stock} ${item?.unidad_base || item?.rendimiento_unidad || 'g'}` };
+  const min = getEffectiveMinStock(item);
+  if (stock <= 0) return { cls: 'out', label: '🔴 Sin stock' };
+  if (stock < min) return { cls: 'low', label: '⚠️ Poco' };
+  return { cls: 'ok', label: '✅ Bien' };
+}
+
+export function getDaysUntilISO(isoDate) {
+  if (!isoDate) return 999;
+  const match = String(isoDate).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return 999;
+  const target = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((target - today) / (1000 * 60 * 60 * 24));
 }
 
 export function getIngredientStats(ingId, ingredientes, movimientos) {

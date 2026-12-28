@@ -8,6 +8,8 @@ import {
 import {
   addMonthsISO,
   generateClientTxId,
+  getDaysUntilISO,
+  getStockStatus,
   isSubrecetaProd,
   nextSequentialId,
   normalizeCantidad,
@@ -969,15 +971,103 @@ export default function App() {
     window.open(url, '_blank', 'noopener');
   };
 
+  // Alertas automáticas:
+  // 1) Pedidos a 3 días de entrega (máximo 1 vez al día por pedido)
+  // 2) Inventario sin stock o por acabarse (cada 2 días)
+  useEffect(() => {
+    if (!scriptUrl || !pin) return;
+    const today = todayISO();
+
+    // Pedidos a 3 días
+    const due3Key = 'malva_last_3day_alerts_v1';
+    let sentMap = {};
+    try {
+      sentMap = JSON.parse(localStorage.getItem(due3Key) || '{}');
+    } catch {}
+    let changed = false;
+    pedidos
+      .filter((p) => p.estado !== 'Entregado' && getDaysUntilISO(p.fecha_entrega) === 3)
+      .forEach((p) => {
+        const tag = `${p.id}_${today}`;
+        if (!sentMap[tag]) {
+          sentMap[tag] = true;
+          changed = true;
+          sendPedidoPushNotification({
+            pedido: p,
+            senderName: 'Recordatorio (faltan 3 días)',
+            scriptUrl,
+            pin,
+          });
+        }
+      });
+    if (changed) {
+      try {
+        localStorage.setItem(due3Key, JSON.stringify(sentMap));
+      } catch {}
+    }
+
+    // Inventario cada 2 días
+    const stockAlertKey = 'malva_last_stock_alert_ts_v1';
+    const lastTs = Number(localStorage.getItem(stockAlertKey) || 0);
+    const twoDaysMs = 2 * 24 * 60 * 60 * 1000;
+    if (Date.now() - lastTs >= twoDaysMs) {
+      const lowItems = [
+        ...productos
+          .filter((p) => !isSubrecetaProd(p))
+          .filter((p) => {
+            const st = getStockStatus({
+              stock_actual: p.stock_actual,
+              stock_minimo: p.stock_minimo,
+              unidad_base: p.rendimiento_unidad || 'pza',
+            });
+            return st.cls === 'out' || st.cls === 'low';
+          })
+          .map((p) => `${p.nombre} (${Number(p.stock_actual || 0)} ${p.rendimiento_unidad || 'pza'})`),
+        ...ingredientes
+          .filter((i) => {
+            const st = getStockStatus(i);
+            return st.cls === 'out' || st.cls === 'low';
+          })
+          .map((i) => `${i.nombre} (${Number(i.stock_actual || 0)} ${i.unidad_base || 'g'})`),
+      ];
+      if (lowItems.length > 0) {
+        localStorage.setItem(stockAlertKey, String(Date.now()));
+        postToSheet(scriptUrl, pin, { action: 'getPushSubs' })
+          .then((res) => {
+            const subs = Array.isArray(res?.subscriptions) ? res.subscriptions : [];
+            if (!subs.length) return;
+            return fetch('/api/push/notify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                title: `MALVA · Inventario bajo (${lowItems.length})`,
+                body: lowItems.slice(0, 6).join(', ') + (lowItems.length > 6 ? '...' : ''),
+                url: '/',
+                subscriptions: subs,
+              }),
+            });
+          })
+          .catch(() => {});
+      }
+    }
+  }, [pedidos, productos, ingredientes, scriptUrl, pin]);
+
   // Badges de navegación
   const badges = useMemo(() => {
     const pendPed = pedidos.filter((p) => p.estado !== 'Entregado').length;
-    const lowIng = ingredientes.filter(
-      (i) => Number(i.stock_minimo || 0) > 0 && Number(i.stock_actual || 0) <= Number(i.stock_minimo || 0)
-    ).length;
-    const lowProd = productos.filter(
-      (p) => !isSubrecetaProd(p) && Number(p.stock_minimo || 0) > 0 && Number(p.stock_actual || 0) <= Number(p.stock_minimo || 0)
-    ).length;
+    const lowIng = ingredientes.filter((i) => {
+      const st = getStockStatus(i);
+      return st.cls === 'out' || st.cls === 'low';
+    }).length;
+    const lowProd = productos.filter((p) => {
+      if (isSubrecetaProd(p)) return false;
+      const st = getStockStatus({
+        stock_actual: p.stock_actual,
+        stock_minimo: p.stock_minimo,
+        unidad_base: p.rendimiento_unidad || 'pza',
+      });
+      return st.cls === 'out' || st.cls === 'low';
+    }).length;
     const pendMovs = movimientos.filter((m) => m.estado && m.estado !== 'Pagado').length;
     return {
       pedidos: pendPed,

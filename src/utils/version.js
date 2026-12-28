@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.6';
+export const APP_VERSION = '1.7';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.7',
+    date: '2026-12-27',
+    notes: 'Semáforo por urgencia en tarjetas de pedidos rápidos (rojo hoy/mañana, amarillo 2-4 días, verde 5+), botón rojo de eliminar con doble verificación, corrección de stock en 0 como rojo con mínimos por defecto (<1000 g/ml, <3 pza) y alertas cada 2 días de faltantes y a 3 días de entrega.',
+  },
   {
     version: '1.6',
     date: '2026-12-27',
