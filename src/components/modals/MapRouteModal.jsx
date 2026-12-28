@@ -20,6 +20,7 @@ export default function MapRouteModal({
   const pinModeRef = useRef(mode === 'cliente' || mode === 'pedido' ? 'dest' : 'origin');
   const originRef = useRef(null);
   const destRef = useRef(null);
+  const distInfoRef = useRef(null);
 
   const [pinMode, setPinMode] = useState(mode === 'cliente' || mode === 'pedido' ? 'dest' : 'origin');
   const [originLabel, setOriginLabel] = useState('Toca el mapa o usa GPS');
@@ -27,15 +28,28 @@ export default function MapRouteModal({
   const [distInfo, setDistInfo] = useState(null);
   const [showFormula, setShowFormula] = useState(false);
 
+  const calcInfoFromKm = (km, isStreet) => {
+    const totalKm = km * (idaVuelta ? 2 : 1);
+    const ratePerKm = (Number(gasPrecioLitro) || 24) / Math.max(0.1, Number(gasRendimiento) || 12);
+    const costo = Number((totalKm * ratePerKm).toFixed(2));
+    return { km, totalKm, ratePerKm, costo, isStreet };
+  };
+
   const updateDistanceAndCost = async (o, d) => {
     if (!o || !d || !mapRef.current || !window.L) return;
-    let km = haversineKm(o, d) * 1.3;
+    // Cálculo instantáneo estimado para que el costo exista de inmediato incluso si pulsa Terminar rápido
+    const estKm = haversineKm(o, d) * 1.3;
+    const estInfo = calcInfoFromKm(estKm, false);
+    distInfoRef.current = estInfo;
+    setDistInfo(estInfo);
+
+    let km = estKm;
     let isStreet = false;
     try {
       const url = `https://router.project-osrm.org/route/v1/driving/${o.lng},${o.lat};${d.lng},${d.lat}?overview=full&geometries=geojson`;
       const res = await fetch(url);
       const data = await res.json();
-      if (data.code === 'Ok' && data.routes?.[0]) {
+      if (data.code === 'Ok' && data.routes?.[0] && mapRef.current) {
         km = data.routes[0].distance / 1000;
         isStreet = true;
         if (routeLineRef.current) mapRef.current.removeLayer(routeLineRef.current);
@@ -46,20 +60,21 @@ export default function MapRouteModal({
         mapRef.current.fitBounds(routeLineRef.current.getBounds(), { padding: [36, 36] });
       }
     } catch {
-      if (routeLineRef.current) mapRef.current.removeLayer(routeLineRef.current);
-      routeLineRef.current = window.L.polyline(
-        [
-          [o.lat, o.lng],
-          [d.lat, d.lng],
-        ],
-        { color: '#4D1D20', weight: 3, dashArray: '6,6' }
-      ).addTo(mapRef.current);
+      if (mapRef.current) {
+        if (routeLineRef.current) mapRef.current.removeLayer(routeLineRef.current);
+        routeLineRef.current = window.L.polyline(
+          [
+            [o.lat, o.lng],
+            [d.lat, d.lng],
+          ],
+          { color: '#4D1D20', weight: 3, dashArray: '6,6' }
+        ).addTo(mapRef.current);
+      }
     }
 
-    const totalKm = km * (idaVuelta ? 2 : 1);
-    const ratePerKm = (Number(gasPrecioLitro) || 24) / Math.max(0.1, Number(gasRendimiento) || 12);
-    const costo = Number((totalKm * ratePerKm).toFixed(2));
-    setDistInfo({ km, totalKm, ratePerKm, costo, isStreet });
+    const finalInfo = calcInfoFromKm(km, isStreet);
+    distInfoRef.current = finalInfo;
+    setDistInfo(finalInfo);
   };
 
   const setOrigin = (lat, lng, labelText) => {
@@ -106,44 +121,54 @@ export default function MapRouteModal({
     setPinMode(initialMode);
     pinModeRef.current = initialMode;
     setShowFormula(false);
+    destRef.current = null;
+    distInfoRef.current = null;
+    setDistInfo(null);
 
-    if (!mapRef.current) {
-      let start = CULIACAN_CENTER;
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORIGIN_BASE) || 'null');
-        if (saved?.lat && saved?.lng) start = saved;
-      } catch {}
+    let start = CULIACAN_CENTER;
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORIGIN_BASE) || 'null');
+      if (saved?.lat && saved?.lng) start = saved;
+    } catch {}
 
-      const map = window.L.map(mapElRef.current).setView([start.lat, start.lng], 13);
-      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap',
-        maxZoom: 19,
-      }).addTo(map);
+    const map = window.L.map(mapElRef.current).setView([start.lat, start.lng], 13);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(map);
 
-      map.on('click', (e) => {
-        const { lat, lng } = e.latlng;
-        if (pinModeRef.current === 'origin') {
-          setOrigin(lat, lng, `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
-        } else {
-          setDest(lat, lng, `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-        }
-      });
-
-      mapRef.current = map;
-      setOrigin(start.lat, start.lng, 'Origen base');
-
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            setOrigin(pos.coords.latitude, pos.coords.longitude, 'Tu ubicación GPS');
-            map.setView([pos.coords.latitude, pos.coords.longitude], 14);
-          },
-          () => {}
-        );
+    map.on('click', (e) => {
+      const { lat, lng } = e.latlng;
+      if (pinModeRef.current === 'origin') {
+        setOrigin(lat, lng, `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+      } else {
+        setDest(lat, lng, `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
       }
+    });
+
+    mapRef.current = map;
+    setOrigin(start.lat, start.lng, 'Origen base');
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (!mapRef.current) return;
+          setOrigin(pos.coords.latitude, pos.coords.longitude, 'Tu ubicación GPS');
+          mapRef.current.setView([pos.coords.latitude, pos.coords.longitude], 14);
+        },
+        () => {}
+      );
     }
 
-    setTimeout(() => mapRef.current?.invalidateSize(), 180);
+    const t = setTimeout(() => mapRef.current?.invalidateSize(), 180);
+    return () => {
+      clearTimeout(t);
+      map.remove();
+      mapRef.current = null;
+      originMarkerRef.current = null;
+      destMarkerRef.current = null;
+      routeLineRef.current = null;
+    };
   }, [open, mode]);
 
   if (!open) return null;
@@ -194,25 +219,29 @@ export default function MapRouteModal({
   };
 
   const handleFinish = () => {
+    let finalDist = distInfoRef.current || distInfo;
+    if (!finalDist && originRef.current && destRef.current) {
+      finalDist = calcInfoFromKm(haversineKm(originRef.current, destRef.current) * 1.3, false);
+    }
     onFinish({
       origin: originRef.current,
       dest: destRef.current,
-      distInfo,
+      distInfo: finalDist,
     });
   };
 
   return (
-    <div className="map-fullscreen-modal" role="dialog" aria-modal="true" aria-label="Determinar ruta de entrega">
+    <div className="map-fullscreen" role="dialog" aria-modal="true" aria-label="Determinar ruta de entrega">
       <div ref={mapElRef} className="map-fullscreen-canvas" />
 
-      <div className="map-floating-top">
-        <button type="button" className="map-back-btn" onClick={onClose} aria-label="Cerrar mapa">
-          ←
+      <div className="map-top-bar">
+        <button type="button" className="map-close-btn" onClick={onClose} aria-label="Cerrar mapa">
+          ✕
         </button>
 
         {distInfo && (
           <div className="map-distance-pill">
-            <div>
+            <div className="map-distance-text">
               <strong>
                 {distInfo.totalKm.toFixed(1)} km{idaVuelta ? ' (i/v)' : ''}
               </strong>

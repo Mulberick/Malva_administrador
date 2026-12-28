@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.5';
+export const APP_VERSION = '1.6';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.6',
+    date: '2026-12-27',
+    notes: 'Corregido el mapa a pantalla completa (botón cerrar ✕, costo instantáneo de envío y reinicio limpio al abrirlo de nuevo) y mejora en detección de cliente en el chat (ej. "para el lunes para Elisa").',
+  },
   {
     version: '1.5',
     date: '2026-12-27',
