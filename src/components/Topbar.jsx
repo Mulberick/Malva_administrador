@@ -11,8 +11,6 @@ export default function Topbar({
   isSyncing,
   isPaused,
   onRetryQueue,
-  canInstallPwa,
-  onInstallPwa,
 }) {
   return (
     <header className="topbar">
@@ -40,17 +38,6 @@ export default function Topbar({
               </button>
             )}
           </div>
-        )}
-
-        {canInstallPwa && (
-          <button
-            type="button"
-            className="btn-secondary btn-sm"
-            onClick={onInstallPwa}
-            title="Instalar como aplicación"
-          >
-            📲 Instalar app
-          </button>
         )}
 
         <div className="device-user-pill" title="Guardado en este dispositivo">

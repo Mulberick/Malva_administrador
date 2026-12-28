@@ -999,8 +999,6 @@ export default function App() {
         isSyncing={saveQueue.isSyncing}
         isPaused={saveQueue.isPaused}
         onRetryQueue={saveQueue.retry}
-        canInstallPwa={Boolean(pwaPrompt)}
-        onInstallPwa={handleInstallPwa}
       />
 
       <NavTabs activeTab={activeTab} onChangeTab={setActiveTab} badges={badges} />
@@ -1127,6 +1125,8 @@ export default function App() {
         scriptUrl={scriptUrl}
         pin={pin}
         familiares={catalogos.familiares}
+        canInstallPwa={Boolean(pwaPrompt)}
+        onInstallPwa={handleInstallPwa}
         onClose={() => setSettingsOpen(false)}
         onSaveConnection={async (url, nextPin) => {
           setScriptUrl(url);
