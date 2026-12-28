@@ -28,6 +28,33 @@ export function monthKey(isoDate) {
   return String(isoDate || '').slice(0, 7);
 }
 
+/**
+ * Formatea una fecha YYYY-MM-DD para notificaciones y alertas:
+ * - hoy -> "Hoy"
+ * - mañana -> "Mañana"
+ * - 2 a 6 días -> nombre del día ("Miércoles", "Jueves", etc.)
+ * - 7+ días (o pasada) -> "12 de enero"
+ */
+export function formatFriendlyDueDate(isoDate) {
+  if (!isoDate) return 'Sin fecha';
+  const match = String(isoDate).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return String(isoDate);
+
+  const target = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return 'Hoy';
+  if (diffDays === 1) return 'Mañana';
+  if (diffDays >= 2 && diffDays <= 6) {
+    const dayName = target.toLocaleDateString('es-MX', { weekday: 'long' });
+    return dayName.charAt(0).toUpperCase() + dayName.slice(1);
+  }
+  const monthName = target.toLocaleDateString('es-MX', { month: 'long' });
+  return `${target.getDate()} de ${monthName}`;
+}
+
 export function formatMonthLabel(ym) {
   if (!ym || ym === 'todos') return 'Todo el historial';
   if (/^\d{4}$/.test(ym)) return `Año ${ym}`;

@@ -15,6 +15,7 @@ import {
 } from './utils/formatters.js';
 import { fetchAllFromSheet, postToSheet, uploadTicketPhotosToSheet } from './utils/api.js';
 import { readBatchEdits, writeBatchEdits } from './utils/saveQueue.js';
+import { sendPedidoPushNotification } from './utils/push.js';
 import { useSaveQueue } from './hooks/useSaveQueue.js';
 
 import Topbar from './components/Topbar.jsx';
@@ -811,6 +812,9 @@ export default function App() {
       tempIds: isEdit ? [] : [finalPed.id],
       payload: { action: isEdit ? 'updatePedido' : 'addPedido', pedido: finalPed },
     });
+    if (!isEdit) {
+      sendPedidoPushNotification({ pedido: finalPed, senderName: responsable, scriptUrl, pin });
+    }
   };
 
   const handleDeliverPedido = async (ped) => {
@@ -995,6 +999,7 @@ export default function App() {
       tempIds: [finalPed.id],
       payload: { action: 'addPedido', pedido: finalPed },
     });
+    sendPedidoPushNotification({ pedido: finalPed, senderName: responsable, scriptUrl, pin });
     return finalPed;
   };
 
@@ -1181,9 +1186,11 @@ export default function App() {
         open={settingsOpen}
         scriptUrl={scriptUrl}
         pin={pin}
+        responsable={responsable}
         familiares={catalogos.familiares}
         canInstallPwa={Boolean(pwaPrompt)}
         onInstallPwa={handleInstallPwa}
+        onToast={showToast}
         onClose={() => setSettingsOpen(false)}
         onSaveConnection={async (url, nextPin) => {
           setScriptUrl(url);

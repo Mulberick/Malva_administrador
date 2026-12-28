@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Assets estáticos del mismo origen: cache-first con actualización en segundo plano
-  if (url.origin === self.location.origin) {
+  if (url.origin === self.location.origin && !url.pathname.startsWith('/api/')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)
@@ -69,4 +69,41 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+// Recibir notificaciones Web Push (incluso con la app cerrada)
+self.addEventListener('push', (event) => {
+  let payload = { title: 'MALVA · Nuevo pedido', body: 'Tienes un nuevo pedido registrado.', url: '/' };
+  if (event.data) {
+    try {
+      payload = { ...payload, ...event.data.json() };
+    } catch {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/assets/logo-malva.png',
+      badge: '/assets/logo-malva.png',
+      data: { url: payload.url || '/' },
+      tag: 'malva-pedido',
+      renotify: true,
+    })
+  );
+});
+
+// Al tocar la notificación, abrir o enfocar la app
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+      for (const client of clientsList) {
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+      return null;
+    })
+  );
 });

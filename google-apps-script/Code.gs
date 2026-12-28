@@ -26,6 +26,7 @@ const SHEETS = {
   ENTREGAS: 'Entregas',
   PEDIDOS: 'Pedidos',
   CLIENTES: 'Clientes',
+  PUSH_SUBS: 'Suscripciones_Push',
 };
 
 function onOpen() {
@@ -877,6 +878,17 @@ function ensureClientesSheet(ss) {
     'lat',
     'lng',
     'notas',
+  ]);
+}
+
+function ensurePushSubsSheet(ss) {
+  return ensureSheet(ss, SHEETS.PUSH_SUBS, [
+    'id',
+    'usuario',
+    'endpoint',
+    'p256dh',
+    'auth',
+    'fecha',
   ]);
 }
 
@@ -1775,6 +1787,41 @@ function doPost(e) {
     if (body.action === 'deleteCliente') {
       deleteRowsByColumn(ensureClientesSheet(ss), 0, body.id);
       return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'savePushSub') {
+      const sub = body.subscription || {};
+      const sheet = ensurePushSubsSheet(ss);
+      if (!sub.endpoint) return jsonResponse({ ok: false, error: 'Endpoint vacío' });
+      const data = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][2]) === String(sub.endpoint)) {
+          sheet.getRange(i + 1, 2, 1, 5).setValues([
+            [sub.usuario || 'Familia', sub.endpoint, sub.p256dh || '', sub.auth || '', sub.fecha || ''],
+          ]);
+          return jsonResponse({ ok: true, updated: true });
+        }
+      }
+      const id = nextSeqId(sheet, 'SUB');
+      sheet.appendRow([
+        id,
+        sub.usuario || 'Familia',
+        sub.endpoint,
+        sub.p256dh || '',
+        sub.auth || '',
+        sub.fecha || '',
+      ]);
+      return jsonResponse({ ok: true, id: id });
+    }
+
+    if (body.action === 'deletePushSub') {
+      deleteRowsByColumn(ensurePushSubsSheet(ss), 2, body.endpoint);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === 'getPushSubs') {
+      ensurePushSubsSheet(ss);
+      return jsonResponse({ ok: true, subscriptions: readTable(SHEETS.PUSH_SUBS) });
     }
 
     return jsonResponse({ ok: false, error: 'Acción POST no soportada' });

@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.2';
+export const APP_VERSION = '1.3';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.3',
+    date: '2026-12-27',
+    notes: 'Notificaciones push (Web Push en Cloudflare Worker + Service Worker + Suscripciones_Push) al registrar pedidos, iniciando con fecha amigable (Hoy, Mañana, día de la semana o "12 de enero").',
+  },
   {
     version: '1.2',
     date: '2026-12-27',

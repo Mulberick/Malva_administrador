@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { APP_VERSION, VERSION_HISTORY } from '../../utils/version.js';
+import {
+  getCurrentPushSubscription,
+  isPushSupported,
+  subscribeDeviceForPush,
+  unsubscribeDeviceFromPush,
+} from '../../utils/push.js';
 
 export default function SettingsModal({
   open,
   scriptUrl,
   pin,
+  responsable,
   familiares,
   canInstallPwa,
   onInstallPwa,
@@ -13,17 +20,25 @@ export default function SettingsModal({
   onUseLocalMode,
   onAddUser,
   onRemoveUser,
+  onToast,
 }) {
   const [urlInput, setUrlInput] = useState(scriptUrl || '');
   const [pinInput, setPinInput] = useState(pin || '');
   const [newUser, setNewUser] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       setUrlInput(scriptUrl || '');
       setPinInput(pin || '');
       setNewUser('');
+      if (isPushSupported()) {
+        getCurrentPushSubscription()
+          .then((sub) => setPushSubscribed(Boolean(sub)))
+          .catch(() => setPushSubscribed(false));
+      }
     }
   }, [open, scriptUrl, pin]);
 
@@ -186,6 +201,57 @@ export default function SettingsModal({
                 ))}
               </ul>
             </details>
+          </div>
+
+          <hr className="settings-divider" />
+
+          <div className="settings-section">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div>
+                <h3 style={{ marginBottom: 4 }}>Notificaciones de pedidos</h3>
+                <p className="muted" style={{ margin: 0 }}>
+                  {pushSubscribed
+                    ? '✅ Activadas en este dispositivo.'
+                    : 'Recibe aviso en tu celular cuando se registre un pedido nuevo.'}
+                </p>
+              </div>
+              {isPushSupported() && (
+                <button
+                  type="button"
+                  className={pushSubscribed ? 'btn-outline btn-sm' : 'btn-primary btn-sm'}
+                  disabled={pushBusy}
+                  onClick={async () => {
+                    setPushBusy(true);
+                    try {
+                      if (pushSubscribed) {
+                        await unsubscribeDeviceFromPush({ scriptUrl, pin });
+                        setPushSubscribed(false);
+                        onToast?.('Notificaciones desactivadas.');
+                      } else {
+                        await subscribeDeviceForPush({ scriptUrl, pin, usuario: responsable });
+                        setPushSubscribed(true);
+                        onToast?.('Notificaciones activadas en este dispositivo.');
+                      }
+                    } catch (err) {
+                      onToast?.(err.message || 'No se pudieron activar las notificaciones.');
+                    } finally {
+                      setPushBusy(false);
+                    }
+                  }}
+                >
+                  {pushBusy
+                    ? 'Procesando...'
+                    : pushSubscribed
+                      ? '🔕 Desactivar'
+                      : '🔔 Activar notificaciones'}
+                </button>
+              )}
+            </div>
+            {!isPushSupported() && (
+              <p className="muted small-note" style={{ marginTop: 8 }}>
+                En iPhone/iPad agrega primero la app a tu pantalla de inicio (<em>Compartir → Agregar a pantalla de inicio</em>) para habilitar avisos push.
+              </p>
+            )}
           </div>
 
           <details className="setup-guide">
