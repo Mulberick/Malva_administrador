@@ -106,7 +106,7 @@ export default function SettingsModal({
               />
             </div>
 
-            <div className="modal-actions">
+            <div className="modal-actions" style={{ flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn-primary"
@@ -118,7 +118,48 @@ export default function SettingsModal({
               <button type="button" className="btn-outline" onClick={onUseLocalMode}>
                 Usar Modo Local
               </button>
+              {isPushSupported() && (
+                <button
+                  type="button"
+                  className={pushSubscribed ? 'btn-outline btn-sm' : 'btn-secondary btn-sm'}
+                  disabled={pushBusy}
+                  onClick={async () => {
+                    setPushBusy(true);
+                    try {
+                      if (pushSubscribed) {
+                        await unsubscribeDeviceFromPush({ scriptUrl, pin });
+                        setPushSubscribed(false);
+                        onToast?.('Notificaciones desactivadas.');
+                      } else {
+                        await subscribeDeviceForPush({ scriptUrl, pin, usuario: responsable });
+                        setPushSubscribed(true);
+                        onToast?.('Notificaciones activadas en este dispositivo.');
+                      }
+                    } catch (err) {
+                      onToast?.(err.message || 'No se pudieron activar las notificaciones.');
+                    } finally {
+                      setPushBusy(false);
+                    }
+                  }}
+                >
+                  {pushBusy
+                    ? 'Procesando...'
+                    : pushSubscribed
+                      ? '🔕 Desactivar notificaciones'
+                      : '🔔 Activar notificaciones'}
+                </button>
+              )}
             </div>
+            {pushSubscribed && (
+              <p className="muted small-note" style={{ marginTop: 6 }}>
+                ✅ Notificaciones de nuevos pedidos activadas en este dispositivo.
+              </p>
+            )}
+            {!isPushSupported() && (
+              <p className="muted small-note" style={{ marginTop: 6 }}>
+                En iPhone/iPad agrega primero la app a tu pantalla de inicio (<em>Compartir → Agregar a pantalla de inicio</em>) para habilitar avisos push.
+              </p>
+            )}
           </div>
 
           <hr className="settings-divider" />
@@ -193,68 +234,16 @@ export default function SettingsModal({
             )}
             <details className="setup-guide" style={{ marginTop: 10 }}>
               <summary>Ver novedades de la versión v{APP_VERSION}</summary>
-              <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-                {VERSION_HISTORY.map((entry) => (
-                  <li key={entry.version} style={{ marginBottom: 4 }}>
-                    <strong>v{entry.version}</strong> ({entry.date}): {entry.notes}
-                  </li>
-                ))}
-              </ul>
+              {VERSION_HISTORY[0] && (
+                <p style={{ margin: '8px 0 0', fontSize: '0.9rem' }}>
+                  <strong>v{VERSION_HISTORY[0].version}</strong> ({VERSION_HISTORY[0].date}):{' '}
+                  {VERSION_HISTORY[0].notes}
+                </p>
+              )}
             </details>
           </div>
 
-          <hr className="settings-divider" />
-
-          <div className="settings-section">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <div>
-                <h3 style={{ marginBottom: 4 }}>Notificaciones de pedidos</h3>
-                <p className="muted" style={{ margin: 0 }}>
-                  {pushSubscribed
-                    ? '✅ Activadas en este dispositivo.'
-                    : 'Recibe aviso en tu celular cuando se registre un pedido nuevo.'}
-                </p>
-              </div>
-              {isPushSupported() && (
-                <button
-                  type="button"
-                  className={pushSubscribed ? 'btn-outline btn-sm' : 'btn-primary btn-sm'}
-                  disabled={pushBusy}
-                  onClick={async () => {
-                    setPushBusy(true);
-                    try {
-                      if (pushSubscribed) {
-                        await unsubscribeDeviceFromPush({ scriptUrl, pin });
-                        setPushSubscribed(false);
-                        onToast?.('Notificaciones desactivadas.');
-                      } else {
-                        await subscribeDeviceForPush({ scriptUrl, pin, usuario: responsable });
-                        setPushSubscribed(true);
-                        onToast?.('Notificaciones activadas en este dispositivo.');
-                      }
-                    } catch (err) {
-                      onToast?.(err.message || 'No se pudieron activar las notificaciones.');
-                    } finally {
-                      setPushBusy(false);
-                    }
-                  }}
-                >
-                  {pushBusy
-                    ? 'Procesando...'
-                    : pushSubscribed
-                      ? '🔕 Desactivar'
-                      : '🔔 Activar notificaciones'}
-                </button>
-              )}
-            </div>
-            {!isPushSupported() && (
-              <p className="muted small-note" style={{ marginTop: 8 }}>
-                En iPhone/iPad agrega primero la app a tu pantalla de inicio (<em>Compartir → Agregar a pantalla de inicio</em>) para habilitar avisos push.
-              </p>
-            )}
-          </div>
-
-          <details className="setup-guide">
+          <details className="setup-guide" style={{ marginTop: 12 }}>
             <summary>¿Cómo crear tu Google Sheet nueva en 4 pasos?</summary>
             <ol>
               <li>Crea una hoja nueva en sheets.new (por ejemplo: <em>Malva - Finanzas</em>).</li>

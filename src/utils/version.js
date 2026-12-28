@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.3';
+export const APP_VERSION = '1.4';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.4',
+    date: '2026-12-27',
+    notes: 'Chat móvil ajustado exactamente a la pantalla (sin arrastrar), botón de notificaciones reubicado junto a la conexión en Configuración, detalle solo de la última actualización y mejor acomodo del menú completo en pantallas pequeñas.',
+  },
   {
     version: '1.3',
     date: '2026-12-27',
