@@ -77,28 +77,15 @@ export default function ProductosTab({
                       </div>
                     </div>
                   ) : (
-                    <div className="product-prices">
-                      <div className="product-price-col">
-                        <h5>Cliente</h5>
-                        <div className="price-line">
-                          <span>Indiv.</span>
-                          <strong>{formatMoney(p.precio_cliente_individual)}</strong>
-                        </div>
-                        <div className="price-line">
-                          <span>May.</span>
-                          <strong>{formatMoney(p.precio_cliente_mayoreo)}</strong>
-                        </div>
+                    <div className="product-price-col">
+                      <h5>Precios de venta</h5>
+                      <div className="price-line">
+                        <span>Menudeo</span>
+                        <strong>{formatMoney(p.precio_cliente_individual)}</strong>
                       </div>
-                      <div className="product-price-col">
-                        <h5>Empresa</h5>
-                        <div className="price-line">
-                          <span>Indiv.</span>
-                          <strong>{formatMoney(p.precio_empresa_individual)}</strong>
-                        </div>
-                        <div className="price-line">
-                          <span>May.</span>
-                          <strong>{formatMoney(p.precio_empresa_mayoreo)}</strong>
-                        </div>
+                      <div className="price-line">
+                        <span>Mayoreo</span>
+                        <strong>{formatMoney(p.precio_cliente_mayoreo)}</strong>
                       </div>
                     </div>
                   )}

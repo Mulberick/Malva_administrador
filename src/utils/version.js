@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.9';
+export const APP_VERSION = '1.10';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.10',
+    date: '2026-12-27',
+    notes: 'Fechas escritas en el chat (ej. "30 de diciembre"), alias interno para clientes (nombre formal en WhatsApp y alias en pedidos), selector cuando hay clientes similares en el chat, y precios simplificados a solo Menudeo y Mayoreo.',
+  },
   {
     version: '1.9',
     date: '2026-12-27',

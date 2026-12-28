@@ -77,6 +77,50 @@ export function extractDateInfo(rawText) {
     }
   }
 
+  const MONTHS_ES = {
+    enero: 0,
+    febrero: 1,
+    marzo: 2,
+    abril: 3,
+    mayo: 4,
+    junio: 5,
+    julio: 6,
+    agosto: 7,
+    septiembre: 8,
+    setiembre: 8,
+    octubre: 9,
+    noviembre: 10,
+    diciembre: 11,
+  };
+  const monthNamesRe = Object.keys(MONTHS_ES).join('|');
+  const namedDateMatch = rawText.match(
+    new RegExp(`\\b(?:para\\s+)?(?:el\\s+)?(\\d{1,2})\\s+de\\s+(${monthNamesRe})(?:\\s+(?:de\\s+)?(\\d{4}))?\\b`, 'i')
+  );
+  if (namedDateMatch) {
+    const day = Number(namedDateMatch[1]);
+    const monthKey = normalizeExactName(namedDateMatch[2]);
+    const monthIdx = MONTHS_ES[monthKey];
+    if (monthIdx !== undefined && day >= 1 && day <= 31) {
+      const now = new Date();
+      const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let year = namedDateMatch[3] ? Number(namedDateMatch[3]) : now.getFullYear();
+      let candidate = new Date(year, monthIdx, day);
+      if (!namedDateMatch[3] && candidate < todayMid) {
+        year += 1;
+        candidate = new Date(year, monthIdx, day);
+      }
+      const iso = `${candidate.getFullYear()}-${String(candidate.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(candidate.getDate()).padStart(2, '0')}`;
+      return {
+        iso,
+        label: `${candidate.getDate()} de ${namedDateMatch[2].toLowerCase()}`,
+        matchedLiteral: namedDateMatch[0],
+      };
+    }
+  }
+
   const slashMatch = rawText.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
   if (slashMatch) {
     const day = Number(slashMatch[1]);
@@ -204,43 +248,82 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
   working = working.replace(/\bpara\s*$/gi, ' ');
   working = working.replace(/\s+/g, ' ').trim();
 
-  // Detectar cliente guardado si aparece en el texto
+  // Detectar cliente guardado (por nombre o alias, incluyendo coincidencias similares)
   let matchedCliente = null;
+  let ambiguousClientes = [];
+
+  const exactCandidates = [];
   for (const c of clientes || []) {
-    const cNorm = normalizeExactName(c.nombre);
-    if (cNorm.length >= 3 && normalizeExactName(working).includes(cNorm)) {
-      matchedCliente = c;
-      const reCli = new RegExp(c.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-      working = working.replace(reCli, ' ').replace(/\s+/g, ' ').trim();
-      break;
+    const nNorm = normalizeExactName(c.nombre);
+    const aNorm = normalizeExactName(c.alias || '');
+    const wNorm = normalizeExactName(working);
+    if (
+      (nNorm.length >= 3 && wNorm.includes(nNorm)) ||
+      (aNorm.length >= 3 && wNorm.includes(aNorm))
+    ) {
+      exactCandidates.push(c);
     }
   }
 
-  // Si no hay cliente guardado, detectar "para <nombre>" o nombre propio al final
-  const stopWords = /^(el|la|los|las|un|una|de|del|al|para|por|con|en|a|y|o|hoy|manana|pasado|grande|grandes|chico|chicos|individual|individuales|indiv|mini|pza|pay|pays|pastel|pasteles|jamaica|zanahoria)$/i;
-  let clienteNombre = matchedCliente?.nombre || 'Sin nombre';
-  if (!matchedCliente) {
-    const explicitPara = working.match(/\bpara\s+([A-ZÁÉÍÓÚÑa-záéíóúñ.\s]{2,30})$/i);
-    if (explicitPara && !stopWords.test(normalizeExactName(explicitPara[1].trim().split(' ')[0]))) {
-      clienteNombre = explicitPara[1].trim();
-      working = working.replace(explicitPara[0], '').trim();
-    } else {
-      const parts = working.split(' ').filter(Boolean);
-      if (parts.length >= 2) {
-        const last = parts[parts.length - 1];
-        const prev = parts[parts.length - 2] || '';
-        const isStop = stopWords.test(normalizeExactName(last));
-        if (!isStop && /^[A-ZÁÉÍÓÚÑ]/.test(last)) {
-          if (/^(sra\.?|sr\.?|doña|don)$/i.test(prev)) {
-            clienteNombre = `${prev} ${last}`;
-            working = parts.slice(0, -2).join(' ').trim();
-          } else {
-            clienteNombre = last;
-            working = parts.slice(0, -1).join(' ').trim();
-          }
+  let candidateQuery = '';
+  const explicitPara = working.match(/\bpara\s+([A-ZÁÉÍÓÚÑa-záéíóúñ.\s]{2,30})$/i);
+  const stopWords = /^(el|la|los|las|un|una|de|del|al|para|por|con|en|a|y|o|hoy|manana|pasado|grande|grandes|chico|chicos|individual|individuales|indiv|mini|pza|pay|pays|pastel|pasteles|jamaica|zanahoria|mayoreo|menudeo)$/i;
+
+  if (explicitPara && !stopWords.test(normalizeExactName(explicitPara[1].trim().split(' ')[0]))) {
+    candidateQuery = explicitPara[1].trim();
+    working = working.replace(explicitPara[0], '').trim();
+  } else if (exactCandidates.length === 1) {
+    matchedCliente = exactCandidates[0];
+    [matchedCliente.nombre, matchedCliente.alias].filter(Boolean).forEach((tok) => {
+      const reTok = new RegExp(tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      working = working.replace(reTok, ' ');
+    });
+    working = working.replace(/\s+/g, ' ').trim();
+  } else {
+    const parts = working.split(' ').filter(Boolean);
+    if (parts.length >= 2) {
+      const last = parts[parts.length - 1];
+      const prev = parts[parts.length - 2] || '';
+      if (!stopWords.test(normalizeExactName(last)) && /^[A-ZÁÉÍÓÚÑ]/.test(last)) {
+        if (/^(sra\.?|sr\.?|doña|don)$/i.test(prev)) {
+          candidateQuery = `${prev} ${last}`;
+          working = parts.slice(0, -2).join(' ').trim();
+        } else {
+          candidateQuery = last;
+          working = parts.slice(0, -1).join(' ').trim();
         }
       }
     }
+  }
+
+  let clienteNombre = matchedCliente?.nombre || 'Sin nombre';
+  if (!matchedCliente && candidateQuery) {
+    const qNorm = normalizeExactName(candidateQuery).replace(/^(sra|sr|dona|don)\.?\s+/, '');
+    const similar = (clientes || []).filter((c) => {
+      const nNorm = normalizeExactName(c.nombre);
+      const aNorm = normalizeExactName(c.alias || '');
+      const firstN = nNorm.split(' ')[0] || '';
+      const firstA = aNorm.split(' ')[0] || '';
+      if (!qNorm || qNorm.length < 3) return false;
+      return (
+        nNorm.includes(qNorm) ||
+        aNorm.includes(qNorm) ||
+        (firstN.length >= 4 && firstN.startsWith(qNorm.slice(0, 4))) ||
+        (firstA.length >= 4 && firstA.startsWith(qNorm.slice(0, 4)))
+      );
+    });
+
+    if (similar.length === 1) {
+      matchedCliente = similar[0];
+      clienteNombre = matchedCliente.nombre;
+    } else if (similar.length > 1) {
+      ambiguousClientes = similar;
+      clienteNombre = candidateQuery;
+    } else {
+      clienteNombre = candidateQuery;
+    }
+  } else if (!matchedCliente && exactCandidates.length > 1) {
+    ambiguousClientes = exactCandidates;
   }
 
   // Limpiar palabra suelta "para" al final (ej: "2 pays jamaica grandes para mañana")
@@ -259,9 +342,9 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
   });
 
   const totalQty = parsedRaw.reduce((s, it) => s + it.cantidad, 0);
-  // Por defecto precio individual si son menos de 3 productos; mayoreo si dice "mayoreo" (o 3+ sin pedir individual)
+  // Por defecto precio menudeo si son menos de 3 productos; mayoreo si dice "mayoreo" (o 3+ sin pedir menudeo)
   const useMayoreo = explicitMayoreo || (!explicitIndividual && totalQty >= 3);
-  const tarifaLabel = useMayoreo ? 'Mayoreo' : 'Individual';
+  const tarifaLabel = useMayoreo ? 'Mayoreo' : 'Menudeo';
 
   const items = parsedRaw.map(({ cantidad, segText, prod }) => {
     const pInd = prod ? Number(prod.precio_cliente_individual || 0) : 0;
@@ -271,6 +354,7 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
       id: prod?.id || '',
       nombre: prod ? prod.nombre : segText || 'Pedido personalizado',
       cantidad,
+      tarifa: tarifaLabel,
       precio_unit: unitPrice,
       subtotal: Number((unitPrice * cantidad).toFixed(2)),
       producto: prod,
@@ -296,6 +380,7 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
     horaEntrega,
     cliente: clienteNombre,
     matchedCliente,
+    ambiguousClientes,
     rawNotas: working,
   };
 }

@@ -12,6 +12,7 @@ export default function ClienteModal({
 }) {
   const isEdit = Boolean(cliente?.id);
   const [nombre, setNombre] = useState('');
+  const [alias, setAlias] = useState('');
   const [tipo, setTipo] = useState('Cliente');
   const [telefono, setTelefono] = useState('');
   const [direccion, setDireccion] = useState('');
@@ -23,6 +24,7 @@ export default function ClienteModal({
   useEffect(() => {
     if (!open) return;
     setNombre(cliente?.nombre || '');
+    setAlias(cliente?.alias || '');
     setTipo(cliente?.tipo || 'Cliente');
     setTelefono(cliente?.telefono || '');
     setDireccion(cliente?.direccion || '');
@@ -54,6 +56,7 @@ export default function ClienteModal({
       await onSave({
         id: cliente?.id || '',
         nombre: clean,
+        alias: alias.trim(),
         tipo,
         telefono: telefono.trim(),
         direccion: direccion.trim(),
@@ -82,16 +85,28 @@ export default function ClienteModal({
           </button>
         </div>
         <form onSubmit={handleSubmit} noValidate>
-          <div className="field">
-            <label htmlFor="cliNombre">Nombre del cliente o tienda</label>
-            <input
-              type="text"
-              id="cliNombre"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              placeholder="Ej. Café Central / Sra. María"
-              required
-            />
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="cliNombre">Nombre formal (para WhatsApp)</label>
+              <input
+                type="text"
+                id="cliNombre"
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                placeholder="Ej. Elisa García"
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="cliAlias">Alias interno (opcional — lista de pedidos)</label>
+              <input
+                type="text"
+                id="cliAlias"
+                value={alias}
+                onChange={(e) => setAlias(e.target.value)}
+                placeholder="Ej. Elisa Erick"
+              />
+            </div>
           </div>
           <div className="form-grid">
             <div className="field">

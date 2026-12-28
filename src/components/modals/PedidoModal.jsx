@@ -155,13 +155,18 @@ export default function PedidoModal({
     const prod = sellable.find((p) => String(p.id) === String(prodId));
     if (!prod) return;
     const qty = Math.max(1, parseInt(prodQty, 10) || 1);
-    const unit = Number(prod[tarifa] || 0);
+    const tarifaLabel = tarifa === 'precio_cliente_mayoreo' ? 'Mayoreo' : 'Menudeo';
+    const unit =
+      tarifa === 'precio_cliente_mayoreo' && Number(prod.precio_cliente_mayoreo || 0) > 0
+        ? Number(prod.precio_cliente_mayoreo)
+        : Number(prod.precio_cliente_individual || 0);
     const next = [
       ...items,
       {
         id: prod.id,
         nombre: prod.nombre,
         cantidad: qty,
+        tarifa: tarifaLabel,
         precio_unit: unit,
         subtotal: Number((unit * qty).toFixed(2)),
       },
@@ -258,7 +263,7 @@ export default function PedidoModal({
                   <option value="">— Escribir cliente nuevo —</option>
                   {(clientes || []).map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.nombre} ({c.tipo})
+                      {c.alias ? `${c.alias} (${c.nombre})` : c.nombre}
                     </option>
                   ))}
                 </select>
@@ -314,10 +319,8 @@ export default function PedidoModal({
                 ))}
               </select>
               <select value={tarifa} onChange={(e) => setTarifa(e.target.value)}>
-                <option value="precio_cliente_individual">Cliente · Indiv.</option>
-                <option value="precio_cliente_mayoreo">Cliente · May.</option>
-                <option value="precio_empresa_individual">Empresa · Indiv.</option>
-                <option value="precio_empresa_mayoreo">Empresa · May.</option>
+                <option value="precio_cliente_individual">Menudeo</option>
+                <option value="precio_cliente_mayoreo">Mayoreo</option>
               </select>
               <input
                 type="number"
@@ -346,6 +349,14 @@ export default function PedidoModal({
                   <div key={`${it.id}-${idx}`} className="ped-ticket-line">
                     <span>
                       <strong>{it.cantidad}×</strong> {it.nombre}
+                      {it.tarifa && (
+                        <small
+                          className="badge badge-neutral"
+                          style={{ marginLeft: 6, fontSize: '0.7rem', padding: '1px 6px' }}
+                        >
+                          {it.tarifa}
+                        </small>
+                      )}
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <strong>{formatMoney(it.subtotal)}</strong>

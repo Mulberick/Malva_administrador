@@ -13,7 +13,7 @@ export default function ClientesTab({
   const list = (clientes || []).filter((c) => {
     if (filter !== 'todos' && c.tipo !== filter && c.tipo !== 'Ambos') return false;
     if (!search.trim()) return true;
-    return `${c.nombre} ${c.telefono} ${c.direccion} ${c.notas}`
+    return `${c.nombre} ${c.alias || ''} ${c.telefono} ${c.direccion} ${c.notas}`
       .toLowerCase()
       .includes(search.trim().toLowerCase());
   });
@@ -66,6 +66,9 @@ export default function ClientesTab({
                       <div className="pedido-card-client">
                         {c.nombre} {isSyncing && <span className="sync-chip">↻ Sincronizando</span>}
                       </div>
+                      {c.alias && (
+                        <div className="muted small-note">🏷 Alias: {c.alias}</div>
+                      )}
                       {c.telefono && (
                         <div className="muted small-note">
                           📞 <a href={`tel:${c.telefono}`}>{c.telefono}</a>

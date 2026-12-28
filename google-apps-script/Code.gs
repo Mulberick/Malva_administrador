@@ -869,7 +869,7 @@ function ensurePedidosSheet(ss) {
 }
 
 function ensureClientesSheet(ss) {
-  return ensureSheet(ss, SHEETS.CLIENTES, [
+  const sheet = ensureSheet(ss, SHEETS.CLIENTES, [
     'id',
     'nombre',
     'tipo',
@@ -878,7 +878,16 @@ function ensureClientesSheet(ss) {
     'lat',
     'lng',
     'notas',
+    'alias',
   ]);
+  if (sheet.getLastColumn() < 9) {
+    const r = sheet.getRange(1, 9, 1, 1);
+    r.setValue('alias');
+    r.setBackground('#4D1D20');
+    r.setFontColor('#FFFDF9');
+    r.setFontWeight('bold');
+  }
+  return sheet;
 }
 
 function ensurePushSubsSheet(ss) {
@@ -1150,6 +1159,7 @@ function doPost(e) {
             c.lat || '',
             c.lng || '',
             c.notas || '',
+            c.alias || '',
           ]);
           markTxDone(entryTx);
           results.push({ clientTxId: entryTx, ok: true, id: id });
@@ -1756,6 +1766,7 @@ function doPost(e) {
         c.lat || '',
         c.lng || '',
         c.notas || '',
+        c.alias || '',
       ]);
       return jsonResponse({ ok: true, id: id });
     }
@@ -1766,7 +1777,7 @@ function doPost(e) {
       const data = sheet.getDataRange().getValues();
       for (let i = 1; i < data.length; i++) {
         if (String(data[i][0]) === String(c.id)) {
-          sheet.getRange(i + 1, 1, 1, 8).setValues([
+          sheet.getRange(i + 1, 1, 1, 9).setValues([
             [
               c.id,
               c.nombre !== undefined ? c.nombre : data[i][1],
@@ -1776,6 +1787,7 @@ function doPost(e) {
               c.lat !== undefined ? c.lat : data[i][5],
               c.lng !== undefined ? c.lng : data[i][6],
               c.notas !== undefined ? c.notas : data[i][7],
+              c.alias !== undefined ? c.alias : data[i][8] || '',
             ],
           ]);
           break;

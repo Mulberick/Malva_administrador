@@ -589,10 +589,8 @@ export default function RegistrarTab({
                         applyVentaAutofill(ventaProdId, e.target.value, ventaQty);
                       }}
                     >
-                      <option value="precio_cliente_individual">Cliente · Individual</option>
-                      <option value="precio_cliente_mayoreo">Cliente · Mayoreo</option>
-                      <option value="precio_empresa_individual">Empresa · Individual</option>
-                      <option value="precio_empresa_mayoreo">Empresa · Mayoreo</option>
+                      <option value="precio_cliente_individual">Menudeo</option>
+                      <option value="precio_cliente_mayoreo">Mayoreo</option>
                     </select>
                   </div>
                   <div className="field">
@@ -632,10 +630,8 @@ export default function RegistrarTab({
                         ))}
                       </select>
                       <select value={pedTarifa} onChange={(e) => setPedTarifa(e.target.value)}>
-                        <option value="precio_cliente_individual">Cliente · Indiv.</option>
-                        <option value="precio_cliente_mayoreo">Cliente · May.</option>
-                        <option value="precio_empresa_individual">Empresa · Indiv.</option>
-                        <option value="precio_empresa_mayoreo">Empresa · May.</option>
+                        <option value="precio_cliente_individual">Menudeo</option>
+                        <option value="precio_cliente_mayoreo">Mayoreo</option>
                       </select>
                       <input
                         type="number"

@@ -220,11 +220,11 @@ export default function ProductoModal({
               </p>
             </div>
           ) : (
-            <div className="price-groups-grid">
-              <div className="price-group-box">
-                <h4>Cliente</h4>
+            <div className="price-group-box">
+              <h4>Precios de venta</h4>
+              <div className="form-grid">
                 <div className="field">
-                  <label>Individual ($)</label>
+                  <label>Menudeo ($)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -244,32 +244,6 @@ export default function ProductoModal({
                     onChange={(e) => setPCliMay(e.target.value)}
                   />
                   <small className="muted">Utilidad: {calcMargen(pCliMay)}</small>
-                </div>
-              </div>
-
-              <div className="price-group-box">
-                <h4>Empresa</h4>
-                <div className="field">
-                  <label>Individual ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={pEmpInd}
-                    onChange={(e) => setPEmpInd(e.target.value)}
-                  />
-                  <small className="muted">Utilidad: {calcMargen(pEmpInd)}</small>
-                </div>
-                <div className="field">
-                  <label>Mayoreo ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={pEmpMay}
-                    onChange={(e) => setPEmpMay(e.target.value)}
-                  />
-                  <small className="muted">Utilidad: {calcMargen(pEmpMay)}</small>
                 </div>
               </div>
             </div>

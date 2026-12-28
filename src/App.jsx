@@ -947,13 +947,20 @@ export default function App() {
     try {
       items = JSON.parse(ped.items_json || '[]');
     } catch {}
+    // Usar siempre el NOMBRE FORMAL en WhatsApp (nunca el alias interno)
+    const matchedCli = clientes.find(
+      (c) =>
+        c.nombre?.toLowerCase() === String(ped.cliente || '').toLowerCase() ||
+        (c.alias && c.alias.toLowerCase() === String(ped.cliente || '').toLowerCase())
+    );
+    const formalName = matchedCli?.nombre || ped.cliente;
     const total = Number(ped.total || 0);
     const anticipo = Number(ped.anticipo || 0);
     const falta = Math.max(0, total - anticipo);
     const lines = [
       '*MALVA · Confirmación de Pedido*',
-      `Cliente: ${ped.cliente}`,
-      `Entrega: ${ped.fecha_entrega} ${ped.hora_entrega || ''}`,
+      `Cliente: ${formalName}`,
+      `Entrega: ${ped.fecha_entrega}`,
       ped.direccion ? `Dirección: ${ped.direccion}` : '',
       '',
       ...items.map((it) => `• ${it.cantidad}× ${it.nombre}: $${Number(it.subtotal || 0).toFixed(2)}`),
@@ -1175,6 +1182,7 @@ export default function App() {
         {activeTab === 'pedidos' && (
           <PedidosTab
             pedidos={pedidos}
+            clientes={clientes}
             pendingEntityIds={saveQueue.pendingEntityIds}
             hasPendingQueue={saveQueue.hasPending}
             onAddPedido={() => setPedModal({ open: true, item: null })}

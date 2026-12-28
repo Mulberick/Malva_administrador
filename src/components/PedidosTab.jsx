@@ -14,6 +14,7 @@ function getPedidoDueBadge(ped) {
 
 export default function PedidosTab({
   pedidos,
+  clientes,
   pendingEntityIds,
   hasPendingQueue,
   onAddPedido,
@@ -72,8 +73,16 @@ export default function PedidosTab({
               const total = Number(p.total || 0);
               const anticipo = Number(p.anticipo || 0);
               const falta = Math.max(0, total - anticipo);
+              const matchedCli = (clientes || []).find(
+                (c) =>
+                  c.nombre?.toLowerCase() === String(p.cliente || '').toLowerCase() ||
+                  (c.alias && c.alias.toLowerCase() === String(p.cliente || '').toLowerCase())
+              );
+              const displayClient = matchedCli?.alias || p.cliente;
               const itemsText = items.length
-                ? items.map((it) => `${it.cantidad}× ${it.nombre}`).join(', ')
+                ? items
+                    .map((it) => `${it.cantidad}× ${it.nombre}${it.tarifa ? ` (${it.tarifa})` : ''}`)
+                    .join(', ')
                 : p.notas || 'Pedido personalizado';
 
               return (
@@ -84,7 +93,7 @@ export default function PedidosTab({
                   <div className="pedido-card-top">
                     <div>
                       <div className="pedido-card-client">
-                        {p.cliente}{' '}
+                        {displayClient}{' '}
                         {isSyncingItem && <span className="sync-chip">↻ Sincronizando</span>}
                       </div>
                       {p.telefono && (

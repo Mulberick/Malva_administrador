@@ -168,6 +168,97 @@ export default function ChatRapidoView({
     };
   };
 
+  const getDisplayClientName = (rawName) => {
+    const cli = (clientes || []).find(
+      (c) =>
+        c.nombre?.toLowerCase() === String(rawName || '').toLowerCase() ||
+        (c.alias && c.alias.toLowerCase() === String(rawName || '').toLowerCase())
+    );
+    return cli?.alias || rawName || 'Sin nombre';
+  };
+
+  const finalizePedidoFromChat = async (parsed, chosenCliente, originalText, sender, time, attachedLoc) => {
+    let direccion = '';
+    let lat = '';
+    let lng = '';
+    let envioMonto = 0;
+
+    if (attachedLoc) {
+      direccion = attachedLoc.direccion || '';
+      lat = attachedLoc.lat || '';
+      lng = attachedLoc.lng || '';
+      envioMonto = Number(attachedLoc.distInfo?.costo || 0);
+    } else if (chosenCliente?.lat && chosenCliente?.lng) {
+      direccion = chosenCliente.direccion || '';
+      lat = String(chosenCliente.lat);
+      lng = String(chosenCliente.lng);
+      const ship = await computeQuickShipping(lat, lng);
+      if (ship) envioMonto = ship.costo;
+    } else if (chosenCliente?.direccion) {
+      direccion = chosenCliente.direccion;
+    }
+
+    const orderItems = (parsed.items || []).map(
+      ({ id, nombre, cantidad, tarifa, precio_unit, subtotal }) => ({
+        id,
+        nombre,
+        cantidad,
+        tarifa: tarifa || parsed.tarifaLabel,
+        precio_unit,
+        subtotal,
+      })
+    );
+    const total = Number((parsed.subtotal + envioMonto).toFixed(2));
+    const displayCliente = chosenCliente?.alias || chosenCliente?.nombre || parsed.cliente;
+    const savedCliente = chosenCliente?.nombre || parsed.cliente;
+
+    const newPedido = onCreatePedidoFromChat({
+      fecha_pedido: todayISO(),
+      fecha_entrega: parsed.fechaEntrega,
+      hora_entrega: parsed.horaEntrega,
+      cliente: savedCliente,
+      telefono: chosenCliente?.telefono || '',
+      direccion,
+      lat,
+      lng,
+      items_json: JSON.stringify(orderItems),
+      envio_monto: envioMonto,
+      total,
+      anticipo: 0,
+      estado: 'Pendiente',
+      notas: orderItems.every((it) => Boolean(it.id)) ? '' : originalText,
+      responsable: sender,
+    });
+
+    const itemLines = orderItems.map(
+      (it) =>
+        `• ${it.cantidad}× ${it.nombre} (${it.tarifa})${it.subtotal > 0 ? ` — ${formatMoney(it.subtotal)}` : ''}`
+    );
+    const confirmLines = [
+      '✅ Pedido guardado en agenda:',
+      ...itemLines,
+      `• Entrega: ${parsed.fechaLabel}`,
+      `• Cliente: ${displayCliente}`,
+    ];
+    if (direccion) confirmLines.push(`• Ubicación: ${direccion}`);
+    if (envioMonto > 0) confirmLines.push(`• Envío: ${formatMoney(envioMonto)}`);
+    confirmLines.push(`• Total del pedido: ${formatMoney(total)}`);
+    confirmLines.push(`• Registró: ${sender}`);
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `b-${Date.now()}-${Math.random()}`,
+        from: 'bot',
+        sender: 'MALVA Bot',
+        time,
+        text: confirmLines.join('\n'),
+        pedidoId: newPedido.id,
+        hasLocation: Boolean(direccion),
+        canUndo: true,
+      },
+    ]);
+  };
   const handleSendCommand = async (rawText) => {
     const text = String(rawText || '').trim();
     if (!text) return;
@@ -279,83 +370,38 @@ export default function ChatRapidoView({
     }
 
     if (parsed.type === 'pedido') {
-      // Determinar ubicación y costo de envío (prioridad: pin manual 📍 > cliente guardado)
-      let direccion = '';
-      let lat = '';
-      let lng = '';
-      let envioMonto = 0;
+      const attachedLoc = pickedLocation ? { ...pickedLocation } : null;
+      if (pickedLocation) onClearPickedLocation?.();
 
-      if (pickedLocation) {
-        direccion = pickedLocation.direccion || '';
-        lat = pickedLocation.lat || '';
-        lng = pickedLocation.lng || '';
-        envioMonto = Number(pickedLocation.distInfo?.costo || 0);
-        onClearPickedLocation?.();
-      } else if (parsed.matchedCliente?.lat && parsed.matchedCliente?.lng) {
-        direccion = parsed.matchedCliente.direccion || '';
-        lat = String(parsed.matchedCliente.lat);
-        lng = String(parsed.matchedCliente.lng);
-        const ship = await computeQuickShipping(lat, lng);
-        if (ship) envioMonto = ship.costo;
-      } else if (parsed.matchedCliente?.direccion) {
-        direccion = parsed.matchedCliente.direccion;
+      // Si hay más de un cliente con nombre o alias parecido, pedir elegir antes de guardar
+      if (parsed.ambiguousClientes?.length > 1) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `dis-${Date.now()}-${Math.random()}`,
+            from: 'bot',
+            sender: 'MALVA Bot',
+            time,
+            text: `Encontré varios clientes parecidos a "${parsed.cliente}". ¿Para cuál es el pedido?`,
+            chooseClients: parsed.ambiguousClientes,
+            pendingParsed: parsed,
+            pendingText: text,
+            pendingSender: sender,
+            pendingTime: time,
+            pendingLoc: attachedLoc,
+          },
+        ]);
+        return;
       }
 
-      const orderItems = (parsed.items || []).map(({ id, nombre, cantidad, precio_unit, subtotal }) => ({
-        id,
-        nombre,
-        cantidad,
-        precio_unit,
-        subtotal,
-      }));
-      const total = Number((parsed.subtotal + envioMonto).toFixed(2));
-      const newPedido = onCreatePedidoFromChat({
-        fecha_pedido: todayISO(),
-        fecha_entrega: parsed.fechaEntrega,
-        hora_entrega: parsed.horaEntrega,
-        cliente: parsed.cliente,
-        telefono: parsed.matchedCliente?.telefono || '',
-        direccion,
-        lat,
-        lng,
-        items_json: JSON.stringify(orderItems),
-        envio_monto: envioMonto,
-        total,
-        anticipo: 0,
-        estado: 'Pendiente',
-        notas: orderItems.every((it) => Boolean(it.id)) ? '' : text,
-        responsable: sender,
-      });
-
-      const itemLines = orderItems.map(
-        (it) =>
-          `• ${it.cantidad}× ${it.nombre}${it.subtotal > 0 ? ` (${formatMoney(it.subtotal)})` : ''}`
+      await finalizePedidoFromChat(
+        parsed,
+        parsed.matchedCliente,
+        text,
+        sender,
+        time,
+        attachedLoc
       );
-      const confirmLines = [
-        '✅ Pedido guardado en agenda:',
-        ...itemLines,
-        `• Tarifa: ${parsed.tarifaLabel} (${parsed.totalQty} prod.)`,
-        `• Entrega: ${parsed.fechaLabel} (${parsed.horaEntrega})`,
-        `• Cliente: ${parsed.cliente}`,
-      ];
-      if (direccion) confirmLines.push(`• Ubicación: ${direccion}`);
-      if (envioMonto > 0) confirmLines.push(`• Envío: ${formatMoney(envioMonto)}`);
-      confirmLines.push(`• Total del pedido: ${formatMoney(total)}`);
-      confirmLines.push(`• Registró: ${sender}`);
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `b-${Date.now()}-${Math.random()}`,
-          from: 'bot',
-          sender: 'MALVA Bot',
-          time,
-          text: confirmLines.join('\n'),
-          pedidoId: newPedido.id,
-          hasLocation: Boolean(direccion),
-          canUndo: true,
-        },
-      ]);
     }
   };
 
@@ -399,7 +445,7 @@ export default function ChatRapidoView({
                   <span className={`pedido-due-badge ${urg.badgeCls}`}>{urg.label}</span>
                 </div>
                 <div className="muted small-note">
-                  👤 {p.cliente} · {formatMoney(p.total)}
+                  👤 {getDisplayClientName(p.cliente)} · {formatMoney(p.total)}
                   {Number(p.envio_monto || 0) > 0 ? ` (envío ${formatMoney(p.envio_monto)})` : ''}
                 </div>
                 {p.direccion && <div className="muted small-note">📍 {p.direccion}</div>}
@@ -580,6 +626,63 @@ export default function ChatRapidoView({
                       <span>{m.time}</span>
                     </div>
                     <div className="chat-bubble-text">{m.text}</div>
+                    {m.chooseClients && (
+                      <div className="chat-bubble-actions">
+                        {m.chooseClients.map((cli) => (
+                          <button
+                            key={cli.id}
+                            type="button"
+                            className="btn-secondary btn-sm"
+                            onClick={async () => {
+                              setMessages((prev) =>
+                                prev.map((x) =>
+                                  x.id === m.id
+                                    ? {
+                                        ...x,
+                                        chooseClients: null,
+                                        text: `Seleccionaste: ${cli.alias || cli.nombre}`,
+                                      }
+                                    : x
+                                )
+                              );
+                              await finalizePedidoFromChat(
+                                m.pendingParsed,
+                                cli,
+                                m.pendingText,
+                                m.pendingSender,
+                                m.pendingTime,
+                                m.pendingLoc
+                              );
+                            }}
+                          >
+                            👤 {cli.alias || cli.nombre}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn-outline btn-sm"
+                          onClick={async () => {
+                            setMessages((prev) =>
+                              prev.map((x) =>
+                                x.id === m.id
+                                  ? { ...x, chooseClients: null, text: `Cliente: ${m.pendingParsed.cliente}` }
+                                  : x
+                              )
+                            );
+                            await finalizePedidoFromChat(
+                              m.pendingParsed,
+                              null,
+                              m.pendingText,
+                              m.pendingSender,
+                              m.pendingTime,
+                              m.pendingLoc
+                            );
+                          }}
+                        >
+                          Otro ({m.pendingParsed.cliente})
+                        </button>
+                      </div>
+                    )}
                     {m.canUndo && (
                       <div className="chat-bubble-actions">
                         <button
