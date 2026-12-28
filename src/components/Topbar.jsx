@@ -1,4 +1,5 @@
 import React from 'react';
+import { APP_VERSION, isDevChannel } from '../utils/version.js';
 
 export default function Topbar({
   familiares,
@@ -18,7 +19,18 @@ export default function Topbar({
       <div className="brand">
         <img src="/assets/logo-malva.png" alt="Logo MALVA" className="brand-logo" />
         <div className="brand-text">
-          <h1>MALVA</h1>
+          <h1>
+            MALVA{' '}
+            {isDevChannel && (
+              <span
+                className="badge badge-warn"
+                style={{ fontSize: '0.62rem', verticalAlign: 'middle', letterSpacing: '0.04em' }}
+                title={`Versión de desarrollo v${APP_VERSION}`}
+              >
+                DEV v{APP_VERSION}
+              </span>
+            )}
+          </h1>
           <p className="brand-tagline">Finanzas</p>
         </div>
       </div>

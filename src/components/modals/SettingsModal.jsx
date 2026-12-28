@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { APP_VERSION, VERSION_HISTORY } from '../../utils/version.js';
+import { APP_VERSION, isDevChannel, VERSION_HISTORY } from '../../utils/version.js';
 import {
   getCurrentPushSubscription,
   isPushSupported,
@@ -214,7 +214,11 @@ export default function SettingsModal({
               <div>
                 <h3 style={{ marginBottom: 4 }}>Aplicación y versión</h3>
                 <p className="muted" style={{ margin: 0 }}>
-                  Versión actual: <strong>v{APP_VERSION}</strong>
+                  Versión actual:{' '}
+                  <strong>
+                    {isDevChannel ? 'DEV ' : ''}v{APP_VERSION}
+                  </strong>
+                  {isDevChannel ? ' (en pruebas)' : ' (estable)'}
                 </p>
               </div>
               {canInstallPwa && (

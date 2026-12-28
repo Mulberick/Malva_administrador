@@ -1,6 +1,13 @@
-export const APP_VERSION = '1.13';
+export const APP_CHANNEL = 'dev'; // 'dev' en rama dev | 'prod' en rama main
+export const isDevChannel = APP_CHANNEL === 'dev';
+export const APP_VERSION = '1.13.1';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.13.1',
+    date: '2026-12-28',
+    notes: 'Inicio del flujo de desarrollo en rama dev (con etiqueta visible DEV) separado de la versión pública estable en main (v1.13).',
+  },
   {
     version: '1.13',
     date: '2026-12-28',
