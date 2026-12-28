@@ -11,6 +11,8 @@ export default function InventarioTab({
   productos,
   ingredientes,
   movimientos,
+  cortes,
+  onSaveCorte,
   onAddIngrediente,
   onEditIngrediente,
   onEditProducto,
@@ -107,13 +109,34 @@ export default function InventarioTab({
         ].filter((s) => s.items.length > 0)
       : [{ key: 'all', title: '', items: list }];
 
+  const lastCorte = (cortes || [])
+    .slice()
+    .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')))[0];
+
   return (
     <section id="tab-ingredientes" className="tab-panel active">
       <div className="panel-toolbar">
-        <h2>Inventario e Ingredientes</h2>
-        <button type="button" className="btn-primary btn-sm" onClick={onAddIngrediente}>
-          ＋ Nuevo ingrediente
-        </button>
+        <div>
+          <h2>Inventario e Ingredientes</h2>
+          {lastCorte && (
+            <p className="muted small-note" style={{ margin: '2px 0 0' }}>
+              Último corte: <strong>{lastCorte.fecha}</strong> ({lastCorte.responsable || '—'})
+            </p>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={onSaveCorte}
+            title="Guardar foto del inventario actual para calcular consumo y merma"
+          >
+            📸 Guardar corte
+          </button>
+          <button type="button" className="btn-primary btn-sm" onClick={onAddIngrediente}>
+            ＋ Nuevo ingrediente
+          </button>
+        </div>
       </div>
 
       {lowList.length > 0 && (

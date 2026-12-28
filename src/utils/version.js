@@ -1,8 +1,13 @@
 export const APP_CHANNEL = 'dev'; // 'dev' en rama dev | 'prod' en rama main
 export const isDevChannel = APP_CHANNEL === 'dev';
-export const APP_VERSION = '1.13.1';
+export const APP_VERSION = '1.13.2';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.13.2',
+    date: '2026-12-28',
+    notes: 'Cortes de inventario (botón 📸 Guardar corte) y tabla de Consumo real vs. teórico (% de merma) en Resumen.',
+  },
   {
     version: '1.13.1',
     date: '2026-12-28',

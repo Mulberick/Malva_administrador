@@ -57,6 +57,7 @@ function readInitialLocal() {
         entregas: parsed.entregas || [],
         pedidos: parsed.pedidos || [],
         clientes: parsed.clientes || [],
+        cortes: parsed.cortes || [],
         catalogos: parsed.catalogos || structuredClone(DEFAULT_CATALOGOS),
       };
     }
@@ -70,6 +71,7 @@ function readInitialLocal() {
     entregas: [],
     pedidos: [],
     clientes: [],
+    cortes: [],
     catalogos: structuredClone(DEFAULT_CATALOGOS),
   };
 }
@@ -102,6 +104,7 @@ export default function App() {
   const [entregas, setEntregas] = useState(initial.entregas);
   const [pedidos, setPedidos] = useState(initial.pedidos);
   const [clientes, setClientes] = useState(initial.clientes);
+  const [cortes, setCortes] = useState(initial.cortes);
   const [catalogos, setCatalogos] = useState(initial.catalogos);
 
   const [gasSettings, setGasSettings] = useState(readGasSettings);
@@ -148,11 +151,12 @@ export default function App() {
           entregas,
           pedidos,
           clientes,
+          cortes,
           catalogos,
         })
       );
     } catch {}
-  }, [movimientos, pagosMeses, productos, ingredientes, recetas, entregas, pedidos, clientes, catalogos]);
+  }, [movimientos, pagosMeses, productos, ingredientes, recetas, entregas, pedidos, clientes, cortes, catalogos]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.GAS_SETTINGS, JSON.stringify(gasSettings));
@@ -256,6 +260,7 @@ export default function App() {
         setEntregas((data.entregas || []).filter((r) => hasId(r, 'id_entrega')));
         setPedidos((data.pedidos || []).filter((r) => hasId(r, 'id')));
         setClientes((data.clientes || []).filter((r) => hasId(r, 'id')));
+        setCortes((data.cortes || []).filter((r) => hasId(r, 'id')));
         if (data.catalogos) {
           setCatalogos({
             categoriasVenta: data.catalogos.categoriasVenta?.length
@@ -1144,6 +1149,40 @@ export default function App() {
     showToast('Pedido deshecho.');
   };
 
+  // Guardar corte (snapshot) de inventario para estadísticas de consumo y merma
+  const handleSaveCorteInventario = () => {
+    const snapshot = [
+      ...productos.map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        stock: Number(p.stock_actual || 0),
+        unidad: p.rendimiento_unidad || 'pza',
+        tipo: isSubrecetaProd(p) ? 'subreceta' : 'producto',
+      })),
+      ...ingredientes.map((i) => ({
+        id: i.id,
+        nombre: i.nombre,
+        stock: Number(i.stock_actual || 0),
+        unidad: i.unidad_base || 'g',
+        tipo: 'ingrediente',
+      })),
+    ];
+    const corte = {
+      id: nextSequentialId('CORTE', cortes, 'id'),
+      fecha: todayISO(),
+      responsable,
+      snapshot_json: JSON.stringify(snapshot),
+    };
+    setCortes((prev) => [...prev, corte]);
+    saveQueue.enqueue({
+      clientTxId: generateClientTxId('CRT'),
+      entity: 'corte',
+      tempIds: [],
+      payload: { action: 'saveCorteInventario', corte },
+    });
+    showToast(`Corte guardado (${corte.fecha}).`);
+  };
+
   return (
     <>
       {appMode === 'chat' ? (
@@ -1236,6 +1275,8 @@ export default function App() {
             productos={productos}
             ingredientes={ingredientes}
             movimientos={movimientos}
+            cortes={cortes}
+            onSaveCorte={handleSaveCorteInventario}
             onAddIngrediente={() => setIngModal({ open: true, item: null })}
             onEditIngrediente={(item) => setIngModal({ open: true, item })}
             onEditProducto={(item) => setProdModal({ open: true, item })}
@@ -1302,7 +1343,15 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'dashboard' && <DashboardTab movimientos={movimientos} />}
+        {activeTab === 'dashboard' && (
+          <DashboardTab
+            movimientos={movimientos}
+            ingredientes={ingredientes}
+            productos={productos}
+            recetas={recetas}
+            cortes={cortes}
+          />
+        )}
           </main>
         </div>
       )}

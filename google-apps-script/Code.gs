@@ -27,6 +27,7 @@ const SHEETS = {
   PEDIDOS: 'Pedidos',
   CLIENTES: 'Clientes',
   PUSH_SUBS: 'Suscripciones_Push',
+  CORTES: 'Cortes_Inventario',
 };
 
 function onOpen() {
@@ -901,6 +902,15 @@ function ensurePushSubsSheet(ss) {
   ]);
 }
 
+function ensureCortesSheet(ss) {
+  return ensureSheet(ss, SHEETS.CORTES, [
+    'id',
+    'fecha',
+    'responsable',
+    'snapshot_json',
+  ]);
+}
+
 function ensureProductosSheet(ss) {
   const prodSheet = ensureSheet(ss, SHEETS.PRODUCTOS, [
     'id',
@@ -978,6 +988,7 @@ function doGet(e) {
       ensureEntregasSheet(ss);
       ensurePedidosSheet(ss);
       ensureClientesSheet(ss);
+      ensureCortesSheet(ss);
       return jsonResponse({
         ok: true,
         movimientos: readTable(SHEETS.MOVIMIENTOS),
@@ -991,6 +1002,7 @@ function doGet(e) {
         entregas: readTable(SHEETS.ENTREGAS),
         pedidos: readTable(SHEETS.PEDIDOS),
         clientes: readTable(SHEETS.CLIENTES),
+        cortes: readTable(SHEETS.CORTES),
         catalogos: readCatalogos(),
       });
     }
@@ -1834,6 +1846,26 @@ function doPost(e) {
     if (body.action === 'getPushSubs') {
       ensurePushSubsSheet(ss);
       return jsonResponse({ ok: true, subscriptions: readTable(SHEETS.PUSH_SUBS) });
+    }
+
+    if (body.action === 'saveCorteInventario') {
+      const c = body.corte || {};
+      const sheet = ensureCortesSheet(ss);
+      const id = c.id || nextSeqId(sheet, 'CORTE');
+      sheet.appendRow([
+        id,
+        c.fecha || '',
+        c.responsable || '',
+        c.snapshot_json || '[]',
+      ]);
+      markTxDone(txId);
+      return jsonResponse({ ok: true, id: id });
+    }
+
+    if (body.action === 'deleteCorteInventario') {
+      deleteRowsByColumn(ensureCortesSheet(ss), 0, body.id);
+      markTxDone(txId);
+      return jsonResponse({ ok: true });
     }
 
     return jsonResponse({ ok: false, error: 'Acción POST no soportada' });

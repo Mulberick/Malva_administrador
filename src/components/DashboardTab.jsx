@@ -1,12 +1,134 @@
 import React, { useMemo, useState } from 'react';
-import { formatMoney, formatMonthLabel, monthKey } from '../utils/formatters.js';
+import { formatMoney, formatMonthLabel, isSubrecetaProd, monthKey } from '../utils/formatters.js';
 
 const COLORS = ['#4D1D20', '#266941', '#B26A1D', '#A63434', '#7A4B3A', '#3B6E8C', '#8E6C88', '#4F772D'];
 
-export default function DashboardTab({ movimientos }) {
+function expandRecipeToIngredients(prodId, qty, productos, recetas, visited = new Set()) {
+  const key = String(prodId);
+  if (visited.has(key)) return {};
+  const nextVisited = new Set(visited);
+  nextVisited.add(key);
+
+  const out = {};
+  (recetas || [])
+    .filter((r) => String(r.id_producto) === key)
+    .forEach((r) => {
+      const compQty = (Number(r.cantidad_receta) || 0) * qty;
+      const subProd = (productos || []).find((p) => String(p.id) === String(r.id_ingrediente));
+      if (subProd && isSubrecetaProd(subProd)) {
+        const yieldQty = Math.max(0.0001, Number(subProd.rendimiento_cantidad) || 1);
+        const expanded = expandRecipeToIngredients(
+          subProd.id,
+          compQty / yieldQty,
+          productos,
+          recetas,
+          nextVisited
+        );
+        Object.entries(expanded).forEach(([ingId, val]) => {
+          out[ingId] = (out[ingId] || 0) + val;
+        });
+      } else {
+        out[r.id_ingrediente] = (out[r.id_ingrediente] || 0) + compQty;
+      }
+    });
+  return out;
+}
+
+export default function DashboardTab({ movimientos, ingredientes = [], productos = [], recetas = [], cortes = [] }) {
   const [period, setPeriod] = useState('todos');
   const [catType, setCatType] = useState('Gasto');
   const [ventasMode, setVentasMode] = useState('monto');
+
+  const sortedCortes = useMemo(
+    () =>
+      (cortes || [])
+        .slice()
+        .sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')) || String(a.id).localeCompare(String(b.id))),
+    [cortes]
+  );
+  const [corteStartId, setCorteStartId] = useState('');
+  const [corteEndId, setCorteEndId] = useState('');
+
+  const effectiveStart =
+    sortedCortes.find((c) => String(c.id) === String(corteStartId)) ||
+    (sortedCortes.length >= 2 ? sortedCortes[sortedCortes.length - 2] : null);
+  const effectiveEnd =
+    sortedCortes.find((c) => String(c.id) === String(corteEndId)) ||
+    (sortedCortes.length >= 2 ? sortedCortes[sortedCortes.length - 1] : null);
+
+  const mermaStats = useMemo(() => {
+    if (!effectiveStart || !effectiveEnd || effectiveStart.id === effectiveEnd.id) return [];
+    let snapA = [];
+    let snapB = [];
+    try {
+      snapA = JSON.parse(effectiveStart.snapshot_json || '[]');
+      snapB = JSON.parse(effectiveEnd.snapshot_json || '[]');
+    } catch {
+      return [];
+    }
+    const mapA = new Map(snapA.map((s) => [String(s.id), Number(s.stock || 0)]));
+    const mapB = new Map(snapB.map((s) => [String(s.id), Number(s.stock || 0)]));
+    const fStart = effectiveStart.fecha || '';
+    const fEnd = effectiveEnd.fecha || '';
+
+    const movsInRange = (movimientos || []).filter((m) => {
+      const f = String(m.fecha || '');
+      return f >= fStart && f <= fEnd;
+    });
+
+    // Compras por ingrediente entre fechas
+    const comprasByIng = {};
+    movsInRange
+      .filter((m) => m.tipo === 'Gasto' && m.ingrediente_id)
+      .forEach((m) => {
+        comprasByIng[m.ingrediente_id] =
+          (comprasByIng[m.ingrediente_id] || 0) + Number(m.cantidad || 0);
+      });
+
+    // Consumo teórico según ventas/muestras/mermas registradas entre fechas
+    const teoricoByIng = {};
+    movsInRange
+      .filter((m) => m.tipo === 'Venta' || m.tipo === 'Muestra' || m.tipo === 'Merma')
+      .forEach((m) => {
+        const conceptoLower = String(m.concepto || '').toLowerCase();
+        const qtyMatch = conceptoLower.match(/\(x(\d+)\)/i);
+        const qty = qtyMatch ? Number(qtyMatch[1]) : Math.max(1, Number(m.cantidad || 1));
+        const prod = (productos || []).find((p) => {
+          const pName = String(p.nombre || '').toLowerCase();
+          return pName && conceptoLower.includes(pName);
+        });
+        if (!prod) return;
+        const expanded = expandRecipeToIngredients(prod.id, qty, productos, recetas);
+        Object.entries(expanded).forEach(([ingId, amt]) => {
+          teoricoByIng[ingId] = (teoricoByIng[ingId] || 0) + amt;
+        });
+      });
+
+    return (ingredientes || [])
+      .map((ing) => {
+        const startStock = mapA.get(String(ing.id)) ?? 0;
+        const endStock = mapB.get(String(ing.id)) ?? 0;
+        const bought = comprasByIng[ing.id] || 0;
+        const real = Number((startStock + bought - endStock).toFixed(2));
+        const teorico = Number((teoricoByIng[ing.id] || 0).toFixed(2));
+        const diff = Number((real - teorico).toFixed(2));
+        const pctMerma = real > 0 ? (diff / real) * 100 : 0;
+        return {
+          id: ing.id,
+          nombre: ing.nombre,
+          unidad: ing.unidad_base || 'g',
+          startStock,
+          bought,
+          endStock,
+          real,
+          teorico,
+          diff,
+          pctMerma,
+        };
+      })
+      .filter((r) => r.real !== 0 || r.teorico !== 0 || r.bought !== 0)
+      .sort((a, b) => b.diff - a.diff);
+  }, [effectiveStart, effectiveEnd, movimientos, ingredientes, productos, recetas]);
 
   const periodOptions = useMemo(() => {
     const years = new Set();
@@ -312,6 +434,84 @@ export default function DashboardTab({ movimientos }) {
                 <strong>{formatMoney(amt)}</strong>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h3>📊 Consumo real vs. teórico (cortes de inventario)</h3>
+          {sortedCortes.length >= 2 && (
+            <div className="filter-inline">
+              <select
+                value={effectiveStart?.id || ''}
+                onChange={(e) => setCorteStartId(e.target.value)}
+                aria-label="Corte inicial"
+              >
+                {sortedCortes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Desde: {c.fecha} ({c.id})
+                  </option>
+                ))}
+              </select>
+              <select
+                value={effectiveEnd?.id || ''}
+                onChange={(e) => setCorteEndId(e.target.value)}
+                aria-label="Corte final"
+              >
+                {sortedCortes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Hasta: {c.fecha} ({c.id})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+        {sortedCortes.length < 2 ? (
+          <p className="muted">
+            Guarda al menos <strong>2 cortes</strong> con el botón <strong>📸 Guardar corte</strong> en la pestaña <strong>Inventario</strong> para comparar el consumo real contra las recetas y calcular el % de merma entre esas fechas.
+          </p>
+        ) : !mermaStats.length ? (
+          <p className="muted">
+            No hubo compras, ventas ni cambios de stock entre el {effectiveStart?.fecha} y el {effectiveEnd?.fecha}.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Ingrediente</th>
+                  <th>Real usado</th>
+                  <th>Teórico (recetas)</th>
+                  <th>Diferencia</th>
+                  <th>% Merma</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mermaStats.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <strong>{r.nombre}</strong>
+                    </td>
+                    <td>
+                      {r.real} {r.unidad}
+                    </td>
+                    <td>
+                      {r.teorico} {r.unidad}
+                    </td>
+                    <td style={{ color: r.diff > 0 ? 'var(--gasto)' : 'var(--venta)', fontWeight: 700 }}>
+                      {r.diff > 0 ? `+${r.diff}` : r.diff} {r.unidad}
+                    </td>
+                    <td>
+                      <span className={`stock-pill ${r.pctMerma > 10 ? 'out' : r.pctMerma > 0 ? 'low' : 'ok'}`}>
+                        {r.pctMerma.toFixed(1)}%
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
