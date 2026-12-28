@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.4';
+export const APP_VERSION = '1.5';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.5',
+    date: '2026-12-27',
+    notes: 'El chat ahora reconoce pedidos con varios productos separados por "y", aplica precio individual (< 3 productos) o mayoreo (3+ o si escribes "mayoreo"), y muestra siempre el Total del pedido.',
+  },
   {
     version: '1.4',
     date: '2026-12-27',

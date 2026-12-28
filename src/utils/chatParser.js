@@ -112,27 +112,41 @@ export function extractTime(rawText) {
 export function findBestProduct(query, productos) {
   const sellable = (productos || []).filter((p) => !isSubrecetaProd(p));
   const qNorm = normalizeExactName(query);
+  // Normalizar plurales simples en español ("pays" -> "pay", "grandes" -> "grande", "pasteles" -> "pastel")
+  const singularize = (w) => {
+    if (w.endsWith('es') && w.length > 4) {
+      if (w.endsWith('eles')) return w.slice(0, -2); // pasteles -> pastel
+      return w.slice(0, -1); // grandes -> grande
+    }
+    if (w.endsWith('s') && w.length > 3) return w.slice(0, -1); // pays -> pay
+    return w;
+  };
   const qTokens = qNorm
     .split(' ')
-    .filter((t) => t.length >= 2 && !['de', 'del', 'la', 'el', 'con', 'para', 'por', 'x'].includes(t));
+    .filter((t) => t.length >= 2 && !['de', 'del', 'la', 'el', 'con', 'para', 'por', 'x'].includes(t))
+    .map(singularize);
 
   let best = null;
   let bestScore = 0;
 
   sellable.forEach((p) => {
     const pNorm = normalizeExactName(p.nombre);
-    const pTokens = pNorm.split(' ').filter((t) => t.length >= 2);
+    const pTokens = pNorm.split(' ').filter((t) => t.length >= 2).map(singularize);
     let score = 0;
 
     if (qNorm.includes(pNorm)) score += 10;
     qTokens.forEach((qt) => {
-      if (pNorm.includes(qt)) score += 2;
+      if (pTokens.includes(qt)) score += 2.5;
+      else if (pNorm.includes(qt)) score += 1.8;
       else if (qt.length >= 4 && pTokens.some((pt) => pt.startsWith(qt.slice(0, 4)))) score += 1.5;
     });
     // Coincidencia de tamaño (grande / individual)
-    if (qNorm.includes('grande') && pNorm.includes('grande')) score += 2;
-    if ((qNorm.includes('indiv') || qNorm.includes('mini') || qNorm.includes('chico')) && pNorm.includes('individual')) {
-      score += 2;
+    if (qTokens.includes('grande') && pTokens.includes('grande')) score += 2.5;
+    if (
+      (qTokens.some((t) => t.startsWith('indiv')) || qTokens.includes('mini') || qTokens.includes('chico')) &&
+      pTokens.includes('individual')
+    ) {
+      score += 2.5;
     }
 
     if (score > bestScore) {
@@ -142,6 +156,23 @@ export function findBestProduct(query, productos) {
   });
 
   return bestScore >= 2 ? best : null;
+}
+
+function parseSingleSegment(segment) {
+  let text = String(segment || '').trim();
+  let cantidad = 1;
+  const qtyMatch = text.match(/^(\d+)\s*(?:x|×)?\s+/i);
+  if (qtyMatch) {
+    cantidad = Math.max(1, parseInt(qtyMatch[1], 10) || 1);
+    text = text.slice(qtyMatch[0].length).trim();
+  } else {
+    const firstWord = normalizeExactName(text.split(' ')[0]);
+    if (NUMBER_WORDS[firstWord]) {
+      cantidad = NUMBER_WORDS[firstWord];
+      text = text.split(' ').slice(1).join(' ').trim();
+    }
+  }
+  return { cantidad, text };
 }
 
 export function parseChatMessage(rawText, productos = [], clientes = []) {
@@ -156,6 +187,10 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
   if (norm === 'pedidos manana') return { type: 'pedidos', filter: 'manana' };
   if (norm === 'pedidos' || norm === 'pendientes') return { type: 'pedidos', filter: 'todos' };
 
+  // Detectar si pidió explícitamente tarifa mayoreo o individual
+  const explicitMayoreo = /\bmayoreo\b/i.test(norm);
+  const explicitIndividual = /\bindividual\b/i.test(norm) && !/\b(?:pay|pastel|tarta).*individual\b/i.test(norm);
+
   // Extraer fecha y hora
   const dateInfo = extractDateInfo(text);
   const horaEntrega = extractTime(text);
@@ -164,21 +199,9 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
   if (dateInfo.matchedRegex) working = working.replace(dateInfo.matchedRegex, ' ');
   if (dateInfo.matchedLiteral) working = working.replace(dateInfo.matchedLiteral, ' ');
   working = working.replace(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)\b/gi, ' ');
+  working = working.replace(/\b(?:precio\s+(?:de\s+)?)?mayoreo\b/gi, ' ');
+  working = working.replace(/\bpara\s*$/gi, ' ');
   working = working.replace(/\s+/g, ' ').trim();
-
-  // Extraer cantidad inicial o explícita
-  let cantidad = 1;
-  const qtyMatch = working.match(/^(\d+)\s*(?:x|×)?\s+/i);
-  if (qtyMatch) {
-    cantidad = Math.max(1, parseInt(qtyMatch[1], 10) || 1);
-    working = working.slice(qtyMatch[0].length).trim();
-  } else {
-    const firstWord = normalizeExactName(working.split(' ')[0]);
-    if (NUMBER_WORDS[firstWord]) {
-      cantidad = NUMBER_WORDS[firstWord];
-      working = working.split(' ').slice(1).join(' ').trim();
-    }
-  }
 
   // Detectar cliente guardado si aparece en el texto
   let matchedCliente = null;
@@ -186,15 +209,17 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
     const cNorm = normalizeExactName(c.nombre);
     if (cNorm.length >= 3 && normalizeExactName(working).includes(cNorm)) {
       matchedCliente = c;
+      const reCli = new RegExp(c.nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      working = working.replace(reCli, ' ').replace(/\s+/g, ' ').trim();
       break;
     }
   }
 
-  // Si no hay cliente guardado, detectar nombre propio al final (ej: "Sra. Lupita", "Ana")
+  // Si no hay cliente guardado, detectar "para <nombre>" o nombre propio al final
   let clienteNombre = matchedCliente?.nombre || 'Sin nombre';
   if (!matchedCliente) {
     const explicitPara = working.match(/\bpara\s+([A-ZÁÉÍÓÚÑa-záéíóúñ.\s]{2,30})$/i);
-    if (explicitPara) {
+    if (explicitPara && !/^(hoy|manana|mañana|pasado)/i.test(explicitPara[1].trim())) {
       clienteNombre = explicitPara[1].trim();
       working = working.replace(explicitPara[0], '').trim();
     } else {
@@ -202,7 +227,7 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
       if (parts.length >= 2) {
         const last = parts[parts.length - 1];
         const prev = parts[parts.length - 2] || '';
-        const isSizeOrUnit = /^(grande|chico|individual|indiv|mini|pza|pay|pastel|jamaica|zanahoria)$/i.test(
+        const isSizeOrUnit = /^(grande|grandes|chico|chicos|individual|individuales|indiv|mini|pza|pay|pays|pastel|pasteles|jamaica|zanahoria)$/i.test(
           normalizeExactName(last)
         );
         if (!isSizeOrUnit && /^[A-ZÁÉÍÓÚÑ]/.test(last)) {
@@ -218,17 +243,53 @@ export function parseChatMessage(rawText, productos = [], clientes = []) {
     }
   }
 
-  const prod = findBestProduct(working, productos);
-  const itemName = prod ? prod.nombre : working || 'Pedido personalizado';
-  const unitPrice = prod ? Number(prod.precio_cliente_individual || 0) : 0;
-  const subtotal = Number((unitPrice * cantidad).toFixed(2));
+  // Limpiar palabra suelta "para" al final (ej: "2 pays jamaica grandes para mañana")
+  working = working.replace(/\s+\bpara\b\s*$/i, '').replace(/[,;+]+$/g, '').trim();
+
+  // Separar múltiples productos por "y", ",", "+" o ";"
+  const segments = working
+    .split(/\s*(?:,|;|\+|\by\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const parsedRaw = (segments.length ? segments : [working]).map((seg) => {
+    const { cantidad, text: segText } = parseSingleSegment(seg);
+    const prod = findBestProduct(segText, productos);
+    return { cantidad, segText, prod };
+  });
+
+  const totalQty = parsedRaw.reduce((s, it) => s + it.cantidad, 0);
+  // Por defecto precio individual si son menos de 3 productos; mayoreo si dice "mayoreo" (o 3+ sin pedir individual)
+  const useMayoreo = explicitMayoreo || (!explicitIndividual && totalQty >= 3);
+  const tarifaLabel = useMayoreo ? 'Mayoreo' : 'Individual';
+
+  const items = parsedRaw.map(({ cantidad, segText, prod }) => {
+    const pInd = prod ? Number(prod.precio_cliente_individual || 0) : 0;
+    const pMay = prod ? Number(prod.precio_cliente_mayoreo || 0) : 0;
+    const unitPrice = useMayoreo ? (pMay > 0 ? pMay : pInd) : pInd;
+    return {
+      id: prod?.id || '',
+      nombre: prod ? prod.nombre : segText || 'Pedido personalizado',
+      cantidad,
+      precio_unit: unitPrice,
+      subtotal: Number((unitPrice * cantidad).toFixed(2)),
+      producto: prod,
+    };
+  });
+
+  const subtotal = Number(items.reduce((s, it) => s + it.subtotal, 0).toFixed(2));
+  const first = items[0] || { cantidad: 1, nombre: 'Pedido personalizado', precio_unit: 0, subtotal: 0, producto: null };
 
   return {
     type: 'pedido',
-    cantidad,
-    producto: prod,
-    itemName,
-    unitPrice,
+    items,
+    totalQty,
+    useMayoreo,
+    tarifaLabel,
+    cantidad: first.cantidad,
+    producto: first.producto,
+    itemName: first.nombre,
+    unitPrice: first.precio_unit,
     subtotal,
     fechaEntrega: dateInfo.iso,
     fechaLabel: dateInfo.label,

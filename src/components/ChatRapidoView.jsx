@@ -301,6 +301,13 @@ export default function ChatRapidoView({
         direccion = parsed.matchedCliente.direccion;
       }
 
+      const orderItems = (parsed.items || []).map(({ id, nombre, cantidad, precio_unit, subtotal }) => ({
+        id,
+        nombre,
+        cantidad,
+        precio_unit,
+        subtotal,
+      }));
       const total = Number((parsed.subtotal + envioMonto).toFixed(2));
       const newPedido = onCreatePedidoFromChat({
         fecha_pedido: todayISO(),
@@ -311,32 +318,29 @@ export default function ChatRapidoView({
         direccion,
         lat,
         lng,
-        items_json: JSON.stringify([
-          {
-            id: parsed.producto?.id || '',
-            nombre: parsed.itemName,
-            cantidad: parsed.cantidad,
-            precio_unit: parsed.unitPrice,
-            subtotal: parsed.subtotal,
-          },
-        ]),
+        items_json: JSON.stringify(orderItems),
         envio_monto: envioMonto,
         total,
         anticipo: 0,
         estado: 'Pendiente',
-        notas: parsed.producto ? '' : text,
+        notas: orderItems.every((it) => Boolean(it.id)) ? '' : text,
         responsable: sender,
       });
 
+      const itemLines = orderItems.map(
+        (it) =>
+          `• ${it.cantidad}× ${it.nombre}${it.subtotal > 0 ? ` (${formatMoney(it.subtotal)})` : ''}`
+      );
       const confirmLines = [
         '✅ Pedido guardado en agenda:',
-        `• ${parsed.cantidad}× ${parsed.itemName}${parsed.subtotal > 0 ? ` (${formatMoney(parsed.subtotal)})` : ''}`,
+        ...itemLines,
+        `• Tarifa: ${parsed.tarifaLabel} (${parsed.totalQty} prod.)`,
         `• Entrega: ${parsed.fechaLabel} (${parsed.horaEntrega})`,
         `• Cliente: ${parsed.cliente}`,
       ];
       if (direccion) confirmLines.push(`• Ubicación: ${direccion}`);
       if (envioMonto > 0) confirmLines.push(`• Envío: ${formatMoney(envioMonto)}`);
-      if (total > 0) confirmLines.push(`• Total: ${formatMoney(total)}`);
+      confirmLines.push(`• Total del pedido: ${formatMoney(total)}`);
       confirmLines.push(`• Registró: ${sender}`);
 
       setMessages((prev) => [
