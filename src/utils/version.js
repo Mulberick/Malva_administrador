@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.7';
+export const APP_VERSION = '1.8';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.8',
+    date: '2026-12-27',
+    notes: 'Agregadas VAPID_PUBLIC_KEY y VAPID_SUBJECT en wrangler.jsonc para que Cloudflare conserve las llaves de notificaciones en cada despliegue.',
+  },
   {
     version: '1.7',
     date: '2026-12-27',
