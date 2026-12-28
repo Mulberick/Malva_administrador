@@ -92,7 +92,7 @@ export function buildPedidoNotificationText(pedido, senderName) {
   return {
     title: 'MALVA · Nuevo pedido',
     body: `${fechaLabel} — ${itemsText}${cliente}${quien ? ` · ${quien}` : ''}`,
-    url: '/',
+    url: `/?tab=pedidos${pedido?.id ? `&pedido=${encodeURIComponent(pedido.id)}` : ''}`,
   };
 }
 

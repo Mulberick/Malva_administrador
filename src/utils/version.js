@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.12';
+export const APP_VERSION = '1.13';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.13',
+    date: '2026-12-28',
+    notes: 'Al tocar una notificación push ahora abre directamente el apartado correspondiente: en pedidos hace scroll y resalta el pedido exacto, y en alertas de stock abre Inventario.',
+  },
   {
     version: '1.12',
     date: '2026-12-28',

@@ -93,6 +93,7 @@ export default function App() {
 
   const [appMode, setAppMode] = useState('chat'); // 'chat' | 'menu'
   const [activeTab, setActiveTab] = useState('registrar');
+  const [focusPedidoId, setFocusPedidoId] = useState(null);
   const [movimientos, setMovimientos] = useState(initial.movimientos);
   const [pagosMeses, setPagosMeses] = useState(initial.pagosMeses);
   const [productos, setProductos] = useState(initial.productos);
@@ -279,6 +280,41 @@ export default function App() {
     },
     [scriptUrl, pin, showToast]
   );
+
+  // Deep-link desde notificaciones push (?tab=pedidos&pedido=PED-1 o ?tab=ingredientes)
+  const applyDeepLink = useCallback((rawUrl) => {
+    try {
+      const parsed = new URL(rawUrl, window.location.origin);
+      const tab = parsed.searchParams.get('tab');
+      const pedId = parsed.searchParams.get('pedido');
+      if (tab === 'pedidos') {
+        setAppMode('menu');
+        setActiveTab('pedidos');
+        if (pedId) setFocusPedidoId(pedId);
+        window.history.replaceState({}, '', '/');
+      } else if (tab === 'ingredientes') {
+        setAppMode('menu');
+        setActiveTab('ingredientes');
+        window.history.replaceState({}, '', '/');
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (window.location.search) {
+      applyDeepLink(window.location.href);
+    }
+    const onSwMessage = (event) => {
+      if (event.data?.type === 'MALVA_NAVIGATE' && event.data.url) {
+        applyDeepLink(event.data.url);
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage);
+      return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    }
+    return undefined;
+  }, [applyDeepLink]);
 
   useEffect(() => {
     if (scriptUrl) loadFromSheet(scriptUrl, pin);
@@ -1049,7 +1085,7 @@ export default function App() {
               body: JSON.stringify({
                 title: `MALVA · Inventario bajo (${lowItems.length})`,
                 body: lowItems.slice(0, 6).join(', ') + (lowItems.length > 6 ? '...' : ''),
-                url: '/',
+                url: '/?tab=ingredientes',
                 subscriptions: subs,
               }),
             });
@@ -1183,6 +1219,8 @@ export default function App() {
           <PedidosTab
             pedidos={pedidos}
             clientes={clientes}
+            focusPedidoId={focusPedidoId}
+            onClearFocusPedido={() => setFocusPedidoId(null)}
             pendingEntityIds={saveQueue.pendingEntityIds}
             hasPendingQueue={saveQueue.hasPending}
             onAddPedido={() => setPedModal({ open: true, item: null })}

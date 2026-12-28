@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatFriendlyDueDate, formatMoney, getDaysUntilISO } from '../utils/formatters.js';
 
 function getPedidoDueBadge(ped) {
@@ -15,6 +15,8 @@ function getPedidoDueBadge(ped) {
 export default function PedidosTab({
   pedidos,
   clientes,
+  focusPedidoId,
+  onClearFocusPedido,
   pendingEntityIds,
   hasPendingQueue,
   onAddPedido,
@@ -24,6 +26,25 @@ export default function PedidosTab({
   onShareWhatsApp,
 }) {
   const [filter, setFilter] = useState('Pendiente');
+  const [highlightedId, setHighlightedId] = useState(null);
+
+  useEffect(() => {
+    if (!focusPedidoId) return;
+    const target = (pedidos || []).find((p) => String(p.id) === String(focusPedidoId));
+    if (target && filter !== 'todos' && target.estado !== filter) {
+      setFilter('todos');
+    }
+    const timer = setTimeout(() => {
+      const el = document.getElementById(`pedido-card-${focusPedidoId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setHighlightedId(String(focusPedidoId));
+        setTimeout(() => setHighlightedId(null), 3200);
+      }
+      onClearFocusPedido?.();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [focusPedidoId, pedidos, filter]);
 
   const list = (pedidos || [])
     .filter((p) => (filter === 'todos' ? true : p.estado === filter))
@@ -88,7 +109,10 @@ export default function PedidosTab({
               return (
                 <div
                   key={p.id}
-                  className={`pedido-card ${isSyncingItem ? 'is-syncing' : ''}`}
+                  id={`pedido-card-${p.id}`}
+                  className={`pedido-card ${isSyncingItem ? 'is-syncing' : ''} ${
+                    highlightedId === String(p.id) ? 'pedido-card-highlight' : ''
+                  }`}
                 >
                   <div className="pedido-card-top">
                     <div>

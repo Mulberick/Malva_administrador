@@ -93,14 +93,17 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Al tocar la notificación, abrir o enfocar la app
+// Al tocar la notificación, abrir o enfocar la app en el apartado exacto
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
       for (const client of clientsList) {
-        if ('focus' in client) return client.focus();
+        if ('focus' in client) {
+          client.postMessage({ type: 'MALVA_NAVIGATE', url: targetUrl });
+          return client.focus();
+        }
       }
       if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
       return null;
