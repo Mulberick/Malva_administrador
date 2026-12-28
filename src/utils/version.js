@@ -1,6 +1,11 @@
-export const APP_VERSION = '1.1';
+export const APP_VERSION = '1.2';
 
 export const VERSION_HISTORY = [
+  {
+    version: '1.2',
+    date: '2026-12-27',
+    notes: 'Nuevo Modo Chat Rápido al entrar (3 paneles en escritorio: Chat, Pedidos pendientes e Inventario), soporte de ubicación y costo de envío en el chat, confirmaciones con Deshacer/Ajustar y botón para volver al Menú completo.',
+  },
   {
     version: '1.1',
     date: '2026-12-27',

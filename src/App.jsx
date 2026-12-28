@@ -20,6 +20,7 @@ import { useSaveQueue } from './hooks/useSaveQueue.js';
 import Topbar from './components/Topbar.jsx';
 import NavTabs from './components/NavTabs.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
+import ChatRapidoView from './components/ChatRapidoView.jsx';
 import RegistrarTab from './components/RegistrarTab.jsx';
 import PedidosTab from './components/PedidosTab.jsx';
 import InventarioTab from './components/InventarioTab.jsx';
@@ -87,6 +88,7 @@ export default function App() {
     () => localStorage.getItem(STORAGE_KEYS.RESPONSABLE) || initial.catalogos.familiares[0] || 'Alexia'
   );
 
+  const [appMode, setAppMode] = useState('chat'); // 'chat' | 'menu'
   const [activeTab, setActiveTab] = useState('registrar');
   const [movimientos, setMovimientos] = useState(initial.movimientos);
   const [pagosMeses, setPagosMeses] = useState(initial.pagosMeses);
@@ -112,8 +114,8 @@ export default function App() {
   const [cliModal, setCliModal] = useState({ open: false, item: null });
   const [ticketModal, setTicketModal] = useState({ open: false, item: null });
   const [editMovModal, setEditMovModal] = useState({ open: false, item: null });
-  const [mapModal, setMapModal] = useState({ open: false, mode: 'registrar' });
-  const [pickedLocations, setPickedLocations] = useState({ registrar: null, pedido: null, cliente: null });
+  const [mapModal, setMapModal] = useState({ open: false, mode: 'registrar', pedidoId: null });
+  const [pickedLocations, setPickedLocations] = useState({ registrar: null, pedido: null, cliente: null, chat: null });
 
   // Batch edits state (respaldado en localStorage)
   const [pendingBatchEdits, setPendingBatchEdits] = useState(() => readBatchEdits());
@@ -980,30 +982,83 @@ export default function App() {
     };
   }, [pedidos, ingredientes, productos, movimientos]);
 
+  // Crear y deshacer pedido rápido desde Chat
+  const handleCreatePedidoFromChat = (ped) => {
+    const finalPed = {
+      ...ped,
+      id: nextSequentialId('PED', pedidos, 'id'),
+    };
+    setPedidos((prev) => [...prev, finalPed]);
+    saveQueue.enqueue({
+      clientTxId: generateClientTxId('PED'),
+      entity: 'pedido',
+      tempIds: [finalPed.id],
+      payload: { action: 'addPedido', pedido: finalPed },
+    });
+    return finalPed;
+  };
+
+  const handleUndoPedidoFromChat = (pedidoId) => {
+    setPedidos((prev) => prev.filter((p) => String(p.id) !== String(pedidoId)));
+    if (scriptUrl) {
+      postToSheet(scriptUrl, pin, { action: 'deletePedido', id: pedidoId }).catch(() => {});
+    }
+    showToast('Pedido deshecho.');
+  };
+
   return (
-    <div className="app-shell">
-      <Topbar
-        familiares={catalogos.familiares}
-        responsable={responsable}
-        onChangeResponsable={(val) => {
-          setResponsable(val);
-          localStorage.setItem(STORAGE_KEYS.RESPONSABLE, val);
-        }}
-        isConnected={Boolean(scriptUrl && pin)}
-        onSyncNow={() => {
-          if (saveQueue.pendingCount > 0) saveQueue.retry();
-          loadFromSheet(scriptUrl, pin);
-        }}
-        onOpenSettings={() => setSettingsOpen(true)}
-        pendingCount={saveQueue.pendingCount}
-        isSyncing={saveQueue.isSyncing}
-        isPaused={saveQueue.isPaused}
-        onRetryQueue={saveQueue.retry}
-      />
+    <>
+      {appMode === 'chat' ? (
+        <ChatRapidoView
+          familiares={catalogos.familiares}
+          responsable={responsable}
+          onChangeResponsable={(val) => {
+            setResponsable(val);
+            localStorage.setItem(STORAGE_KEYS.RESPONSABLE, val);
+          }}
+          productos={productos}
+          ingredientes={ingredientes}
+          pedidos={pedidos}
+          clientes={clientes}
+          gasSettings={gasSettings}
+          pickedLocation={pickedLocations.chat}
+          onClearPickedLocation={() => setPickedLocations((prev) => ({ ...prev, chat: null }))}
+          onOpenMapForChat={() => setMapModal({ open: true, mode: 'chat', pedidoId: null })}
+          onOpenMapForPedido={(ped) =>
+            setMapModal({ open: true, mode: 'chatPedido', pedidoId: ped.id })
+          }
+          onCreatePedidoFromChat={handleCreatePedidoFromChat}
+          onUndoPedidoFromChat={handleUndoPedidoFromChat}
+          onEditPedido={(item) => setPedModal({ open: true, item })}
+          onDeliverPedido={handleDeliverPedido}
+          onGoToFullMenu={() => setAppMode('menu')}
+          onToast={showToast}
+        />
+      ) : (
+        <div className="app-shell">
+          <Topbar
+            familiares={catalogos.familiares}
+            responsable={responsable}
+            onChangeResponsable={(val) => {
+              setResponsable(val);
+              localStorage.setItem(STORAGE_KEYS.RESPONSABLE, val);
+            }}
+            isConnected={Boolean(scriptUrl && pin)}
+            onSyncNow={() => {
+              if (saveQueue.pendingCount > 0) saveQueue.retry();
+              loadFromSheet(scriptUrl, pin);
+            }}
+            onOpenSettings={() => setSettingsOpen(true)}
+            pendingCount={saveQueue.pendingCount}
+            isSyncing={saveQueue.isSyncing}
+            isPaused={saveQueue.isPaused}
+            onRetryQueue={saveQueue.retry}
+            onOpenChat={() => setAppMode('chat')}
+          />
 
-      <NavTabs activeTab={activeTab} onChangeTab={setActiveTab} badges={badges} />
+          <NavTabs activeTab={activeTab} onChangeTab={setActiveTab} badges={badges} />
 
-      <main className="main-content">
+          <main className="main-content">
         {activeTab === 'registrar' && (
           <RegistrarTab
             catalogos={catalogos}
@@ -1107,7 +1162,9 @@ export default function App() {
         )}
 
         {activeTab === 'dashboard' && <DashboardTab movimientos={movimientos} />}
-      </main>
+          </main>
+        </div>
+      )}
 
       {/* Modales */}
       <PinModal
@@ -1227,13 +1284,15 @@ export default function App() {
 
       <MapRouteModal
         open={mapModal.open}
-        mode={mapModal.mode}
+        mode={mapModal.mode === 'chatPedido' ? 'pedido' : mapModal.mode}
         gasPrecioLitro={gasSettings.precioLitro}
         gasRendimiento={gasSettings.rendimiento}
         idaVuelta={gasSettings.idaVuelta}
         onClose={() => setMapModal((prev) => ({ ...prev, open: false }))}
         onFinish={({ dest, distInfo }) => {
-          setMapModal((prev) => ({ ...prev, open: false }));
+          const prevMode = mapModal.mode;
+          const targetPedId = mapModal.pedidoId;
+          setMapModal((prev) => ({ ...prev, open: false, pedidoId: null }));
           if (!dest) return;
           const payload = {
             direccion: dest.label || `${dest.lat.toFixed(5)}, ${dest.lng.toFixed(5)}`,
@@ -1242,12 +1301,40 @@ export default function App() {
             dest,
             distInfo,
           };
-          setPickedLocations((prev) => ({ ...prev, [mapModal.mode]: payload }));
+          if (prevMode === 'chatPedido' && targetPedId) {
+            const ped = pedidos.find((p) => String(p.id) === String(targetPedId));
+            if (ped) {
+              const oldEnvio = Number(ped.envio_monto || 0);
+              const nextEnvio = Number(distInfo?.costo || 0);
+              const baseItemsTotal = Math.max(0, Number(ped.total || 0) - oldEnvio);
+              const nextTotal = Number((baseItemsTotal + nextEnvio).toFixed(2));
+              const updated = {
+                ...ped,
+                direccion: payload.direccion,
+                lat: payload.lat,
+                lng: payload.lng,
+                envio_monto: nextEnvio,
+                total: nextTotal,
+              };
+              setPedidos((prev) =>
+                prev.map((p) => (String(p.id) === String(targetPedId) ? updated : p))
+              );
+              saveQueue.enqueue({
+                clientTxId: generateClientTxId('PED'),
+                entity: 'pedido',
+                tempIds: [],
+                payload: { action: 'updatePedido', pedido: updated },
+              });
+              showToast(`Ubicación y envío ($${nextEnvio.toFixed(2)}) guardados. Total: $${nextTotal.toFixed(2)}`);
+            }
+            return;
+          }
+          setPickedLocations((prev) => ({ ...prev, [prevMode]: payload }));
         }}
         onToast={showToast}
       />
 
       <ToastContainer toasts={toasts} />
-    </div>
+    </>
   );
 }

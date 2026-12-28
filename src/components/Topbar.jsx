@@ -11,6 +11,7 @@ export default function Topbar({
   isSyncing,
   isPaused,
   onRetryQueue,
+  onOpenChat,
 }) {
   return (
     <header className="topbar">
@@ -38,6 +39,17 @@ export default function Topbar({
               </button>
             )}
           </div>
+        )}
+
+        {onOpenChat && (
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={onOpenChat}
+            title="Volver al chat rápido"
+          >
+            💬 Modo chat
+          </button>
         )}
 
         <div className="device-user-pill" title="Guardado en este dispositivo">
